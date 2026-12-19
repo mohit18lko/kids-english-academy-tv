@@ -1,498 +1,599 @@
 package com.kids.englishacademytv
 
-import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.util.LruCache
+import android.text.TextUtils
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.Executors
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
-    data class Video(
+    private data class ChannelDef(val name: String, val handle: String)
+    private data class Video(
         val id: String,
         val title: String,
         val channel: String,
-        val duration: String
+        val publishedAt: String,
+        val thumbnail: String
     )
 
-    data class ChannelSection(
-        val name: String,
-        val icon: String,
-        val videos: List<Video>
-    )
-
+    // Only these six channels are ever fetched or shown.
     private val channels = listOf(
-        ChannelSection(
-            name = "Alphablocks",
-            icon = "🔤",
-            videos = listOf(
-                Video("cR-Ar4I2Q2c", "Learn to Read with Phonics | Alphablocks Series 1", "Alphablocks", "15:20"),
-                Video("A9n5Y8FpWnQ", "A to Z Letter Sounds & Fun Words", "Alphablocks", "21:10"),
-                Video("W2Z4Y9pMvI4", "Word Magic & Blending Sounds", "Alphablocks", "12:45"),
-                Video("VfJzL5q1sEw", "Phonics Stories: Cat, Dog & Sun", "Alphablocks", "18:30"),
-                Video("y23jpYAt4_s", "Blending 3 Letter Words Together", "Alphablocks", "14:15"),
-                Video("fL2M8T0zL_g", "Alphablocks Phonics Workout", "Alphablocks", "25:00")
-            )
-        ),
-        ChannelSection(
-            name = "Jolly Phonics",
-            icon = "🎵",
-            videos = listOf(
-                Video("eCjJYB07aSU", "Jolly Phonics 42 Letter Sounds with Actions", "Jolly Phonics", "11:25"),
-                Video("ixT3_H1Y8Y0", "Phase 2 Letter Sounds & Actions", "Jolly Phonics", "14:40"),
-                Video("2GDEiVim2qY", "Inky Mouse & Friends Sound Songs", "Jolly Phonics", "16:15"),
-                Video("T4FullmI_84", "Phonics Group 1: s, a, t, i, p, n", "Jolly Phonics", "08:50"),
-                Video("yTy_f9pZ51g", "Phonics Group 2: c, k, e, h, r, m, d", "Jolly Phonics", "09:30"),
-                Video("3v5I3fP0m2c", "Digraph Sounds: sh, ch, th, qu", "Jolly Phonics", "13:20")
-            )
-        ),
-        ChannelSection(
-            name = "Jack Hartmann Kids Music",
-            icon = "🕺",
-            videos = listOf(
-                Video("WP1blVh1ZQM", "See It, Say It, Sign It | Alphabet Song", "Jack Hartmann", "04:12"),
-                Video("36IBDpTRVNE", "Workout to the Letter Sounds | Phonics", "Jack Hartmann", "05:15"),
-                Video("BELlZKpi1Zs", "Act Out the Alphabet | Phonics Dance", "Jack Hartmann", "04:45"),
-                Video("gIOnEPnlT38", "Sight Words Level 1 Song for Beginners", "Jack Hartmann", "06:10"),
-                Video("T4_4mOqT9k4", "CVC Word Song | Blending Letters", "Jack Hartmann", "05:35"),
-                Video("kmyT_qI6v38", "Digraphs Dance: sh, ch, th, ph", "Jack Hartmann", "04:50")
-            )
-        ),
-        ChannelSection(
-            name = "Nessy",
-            icon = "🦖",
-            videos = listOf(
-                Video("q2kY3Ede33c", "Hairy Letters Phonics: A to Z", "Nessy", "12:05"),
-                Video("y2pI5z3kL8E", "Learn English Reading Rules with Nessy", "Nessy", "08:40"),
-                Video("d2H_I2pYq4c", "What is a Syllable? Syllable Division", "Nessy", "04:22"),
-                Video("kL3mP4wQ8jE", "Magic E / Silent E Rule Explained", "Nessy", "05:12"),
-                Video("v3mI2kP8Y1w", "Bossy R | R-Controlled Vowels", "Nessy", "06:30"),
-                Video("p3Y2kL8mP1E", "Consonant Blends Explained for Kids", "Nessy", "05:45")
-            )
-        ),
-        ChannelSection(
-            name = "Scratch Garden",
-            icon = "🌳",
-            videos = listOf(
-                Video("TfIe9s2j2z0", "The Vowels Song: A E I O U", "Scratch Garden", "03:35"),
-                Video("dIn2m8tY3vE", "The Sentence Song | What Makes a Sentence?", "Scratch Garden", "04:15"),
-                Video("uD6c0q2pI8k", "Punctuation Marks Song for Kids", "Scratch Garden", "03:50"),
-                Video("c3v2mI8kP4w", "Nouns, Verbs & Adjectives for Class 1", "Scratch Garden", "06:20"),
-                Video("kL8mP2v3Y1w", "Compound Words Song for Children", "Scratch Garden", "04:05"),
-                Video("p3Y1wL8mP2k", "Rhyming Words Song for Early Readers", "Scratch Garden", "03:40")
-            )
-        ),
-        ChannelSection(
-            name = "English Singsing",
-            icon = "💬",
-            videos = listOf(
-                Video("YvI3mP2kL8w", "Basic English Dialogue for Children", "English Singsing", "15:10"),
-                Video("c2mP8Y3kL1w", "Daily English Conversation for Beginners", "English Singsing", "18:25"),
-                Video("p3Y2kL8mP4w", "Kids Vocabulary - Action Verbs", "English Singsing", "10:45"),
-                Video("kL8mP1wY3v2", "Opposite Words for Early Learners", "English Singsing", "08:15"),
-                Video("v3Y1wL8mP2k", "Easy Story Reading for Beginners", "English Singsing", "12:30"),
-                Video("c3mP2Y1wL8k", "Feelings and Emotions English Words", "English Singsing", "09:20")
-            )
-        )
+        ChannelDef("Super Simple Songs", "@SuperSimpleSongs"),
+        ChannelDef("CoComelon", "@CoComelon"),
+        ChannelDef("Pinkfong Baby Shark", "@Pinkfong"),
+        ChannelDef("ChuChu TV", "@ChuChuTV"),
+        ChannelDef("Little Baby Bum", "@littlebabybum"),
+        ChannelDef("Bounce Patrol", "@BouncePatrol")
     )
 
-    private lateinit var rootContainer: FrameLayout
-    private lateinit var catalogScrollView: ScrollView
-    private lateinit var playerContainer: FrameLayout
-    private lateinit var playerWebView: WebView
-    private var isPlaying = false
-    private var lastFocusedView: View? = null
-
-    // In-memory thumbnail cache
-    private val memoryCache = LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt())
-    private val imageExecutor = Executors.newFixedThreadPool(4)
-    private val mainHandler = Handler(Looper.getMainLooper())
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private var videos: List<Video> = emptyList()
+    private var selectedChannel = -1 // -1 = All
+    private var query = ""
+    private var status = "Loading videos…"
+    private var playerWebView: WebView? = null
+    private var showingPlayer = false
+    private val imageCache = mutableMapOf<String, Bitmap>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0F0F0F"))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        buildCatalogUI()
-        buildPlayerUI()
-
-        setContentView(rootContainer)
-    }
-
-    private fun buildCatalogUI() {
-        val mainColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(32), dp(20), dp(32), dp(40))
-        }
-
-        // YouTube style Header
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(16))
-
-            val logoBadge = TextView(this@MainActivity).apply {
-                text = "▶ KIDS TV"
-                textSize = 22f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.parseColor("#CC0000"))
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-            }
-
-            val subtitle = TextView(this@MainActivity).apply {
-                text = "  6 Safe Learning Channels"
-                textSize = 18f
-                setTextColor(Color.parseColor("#AAAAAA"))
-            }
-
-            addView(logoBadge)
-            addView(subtitle)
-        }
-        mainColumn.addView(header)
-
-        // Filter / Navigation Chips
-        val chipsScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            setPadding(0, 0, 0, dp(24))
-        }
-        val chipsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-
-        channels.forEach { channel ->
-            val chip = TextView(this).apply {
-                text = "${channel.icon} ${channel.name}"
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                isFocusable = true
-                isFocusableInTouchMode = true
-                setPadding(dp(16), dp(8), dp(16), dp(8))
-                background = createCardDrawable("#212121", 16)
-
-                val lp = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, 0, dp(12), 0) }
-                layoutParams = lp
-
-                setOnFocusChangeListener { v, hasFocus ->
-                    v.background = createCardDrawable(if (hasFocus) "#FFFFFF" else "#212121", 16)
-                    setTextColor(if (hasFocus) Color.BLACK else Color.WHITE)
-                    v.scaleX = if (hasFocus) 1.08f else 1.0f
-                    v.scaleY = if (hasFocus) 1.08f else 1.0f
-                }
-            }
-            chipsRow.addView(chip)
-        }
-        chipsScroll.addView(chipsRow)
-        mainColumn.addView(chipsScroll)
-
-        // Channel Rows
-        channels.forEach { section ->
-            // Section Title
-            val titleView = TextView(this).apply {
-                text = "${section.icon}  ${section.name}"
-                textSize = 20f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                setPadding(0, dp(12), 0, dp(12))
-            }
-            mainColumn.addView(titleView)
-
-            // Horizontal row for videos
-            val rowScroll = HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                clipToPadding = false
-                setPadding(0, 0, 0, dp(20))
-            }
-            val videoRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-
-            section.videos.forEach { video ->
-                val card = buildVideoCard(video)
-                videoRow.addView(card)
-            }
-
-            rowScroll.addView(videoRow)
-            mainColumn.addView(rowScroll)
-        }
-
-        catalogScrollView = ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(Color.parseColor("#0F0F0F"))
-            addView(mainColumn)
-        }
-
-        rootContainer.addView(catalogScrollView)
-
-        // Initial focus on first card
-        mainColumn.post {
-            chipsRow.getChildAt(0)?.requestFocus()
-        }
-    }
-
-    private fun buildVideoCard(video: Video): View {
-        val cardWidth = dp(240)
-
-        val cardLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            isFocusable = true
-            isFocusableInTouchMode = true
-            background = createCardDrawable("#181818", 12)
-            setPadding(dp(8), dp(8), dp(8), dp(10))
-
-            val lp = LinearLayout.LayoutParams(cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 0, dp(16), 0)
-            }
-            layoutParams = lp
-
-            // Thumbnail container with Duration badge
-            val thumbContainer = FrameLayout(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(135)
-                )
-            }
-
-            val imageView = ImageView(this@MainActivity).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-            }
-            loadThumbnail("https://img.youtube.com/vi/${video.id}/mqdefault.jpg", imageView)
-            thumbContainer.addView(imageView)
-
-            // Duration badge in bottom-right corner
-            val durationBadge = TextView(this@MainActivity).apply {
-                text = " ${video.duration} "
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.parseColor("#CC000000"))
-                val dLp = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    gravity = Gravity.BOTTOM or Gravity.END
-                    setMargins(0, 0, dp(6), dp(6))
-                }
-                layoutParams = dLp
-            }
-            thumbContainer.addView(durationBadge)
-            addView(thumbContainer)
-
-            // Video Title
-            val titleView = TextView(this@MainActivity).apply {
-                text = video.title
-                textSize = 14f
-                maxLines = 2
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                setPadding(0, dp(8), 0, dp(4))
-            }
-            addView(titleView)
-
-            // Channel Name
-            val channelView = TextView(this@MainActivity).apply {
-                text = video.channel
-                textSize = 12f
-                setTextColor(Color.parseColor("#AAAAAA"))
-            }
-            addView(channelView)
-
-            // TV Remote Focus effects (White border & zoom)
-            setOnFocusChangeListener { v, hasFocus ->
-                if (hasFocus) {
-                    v.background = createFocusedCardDrawable("#212121", 12)
-                    v.scaleX = 1.05f
-                    v.scaleY = 1.05f
-                    v.elevation = dp(8).toFloat()
-                } else {
-                    v.background = createCardDrawable("#181818", 12)
-                    v.scaleX = 1.0f
-                    v.scaleY = 1.0f
-                    v.elevation = 0f
-                }
-            }
-
-            setOnClickListener {
-                lastFocusedView = this
-                playVideo(video.id)
-            }
-        }
-
-        return cardLayout
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun buildPlayerUI() {
-        playerContainer = FrameLayout(this).apply {
-            visibility = View.GONE
-            setBackgroundColor(Color.BLACK)
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        playerWebView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
-            isFocusable = true
-            isFocusableInTouchMode = true
-
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {}
-
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        playerContainer.addView(playerWebView)
-        rootContainer.addView(playerContainer)
-    }
-
-    private fun playVideo(videoId: String) {
-        isPlaying = true
-        catalogScrollView.visibility = View.GONE
-        playerContainer.visibility = View.VISIBLE
-
-        val embedHtml = """
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-                <style>
-                    * { margin: 0; padding: 0; box-sizing: border-box; background-color: #000000; }
-                    html, body { width: 100%; height: 100%; overflow: hidden; }
-                    iframe { width: 100vw; height: 100vh; border: none; }
-                </style>
-            </head>
-            <body>
-                <iframe src="https://www.youtube-nocookie.com/embed/$videoId?autoplay=1&controls=1&rel=0&modestbranding=1&fs=1"
-                        allow="autoplay; encrypted-media; fullscreen"
-                        allowfullscreen>
-                </iframe>
-            </body>
-            </html>
-        """.trimIndent()
-
-        playerWebView.loadDataWithBaseURL("https://www.youtube.com", embedHtml, "text/html", "UTF-8", null)
-        playerWebView.requestFocus()
-    }
-
-    private fun closePlayer() {
-        if (!isPlaying) return
-        isPlaying = false
-        playerWebView.loadUrl("about:blank")
-        playerContainer.visibility = View.GONE
-        catalogScrollView.visibility = View.VISIBLE
-        lastFocusedView?.requestFocus()
+        showHome()
+        fetchVideos()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (isPlaying) {
-            closePlayer()
+        if (showingPlayer) {
+            playerWebView?.destroy()
+            playerWebView = null
+            showingPlayer = false
+            showHome()
         } else {
             super.onBackPressed()
         }
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && isPlaying) {
-            closePlayer()
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
+    override fun onDestroy() {
+        playerWebView?.destroy()
+        super.onDestroy()
     }
 
-    private fun loadThumbnail(url: String, imageView: ImageView) {
-        imageView.tag = url
-        val cached = memoryCache.get(url)
-        if (cached != null) {
-            imageView.setImageBitmap(cached)
+    // ---------- YouTube Data API v3 ----------
+
+    private fun fetchVideos() {
+        val apiKey = BuildConfig.YOUTUBE_API_KEY
+        if (apiKey.isBlank()) {
+            status = "YouTube API key is missing. Add the YOUTUBE_API_KEY secret in GitHub, then rebuild the app."
+            showHome()
             return
         }
-
-        imageView.setBackgroundColor(Color.parseColor("#282828"))
-
-        imageExecutor.execute {
+        status = "Loading videos…"
+        thread {
             try {
-                val conn = URL(url).openConnection() as HttpURLConnection
-                conn.connectTimeout = 6000
-                conn.readTimeout = 6000
-                conn.doInput = true
-                conn.connect()
-                val bitmap = BitmapFactory.decodeStream(conn.inputStream)
-                if (bitmap != null) {
-                    memoryCache.put(url, bitmap)
-                    mainHandler.post {
-                        if (imageView.tag == url) {
-                            imageView.setImageBitmap(bitmap)
-                        }
-                    }
+                val all = mutableListOf<Video>()
+                for (channel in channels) {
+                    val uploads = resolveUploadsPlaylist(channel.handle, apiKey) ?: continue
+                    all += fetchPlaylistVideos(uploads, apiKey)
                 }
-            } catch (_: Exception) {
-                // Keep dark placeholder if offline
+                val sorted = all.distinctBy { it.id }.sortedByDescending { it.publishedAt }
+                runOnUiThread {
+                    videos = sorted
+                    status = if (sorted.isEmpty()) "No videos found from the 6 channels." else ""
+                    if (!showingPlayer) showHome()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status = "Could not load videos: ${e.message ?: "network error"}"
+                    if (!showingPlayer) showHome()
+                }
             }
         }
     }
 
-    private fun createCardDrawable(color: String, radiusDp: Int): GradientDrawable {
-        return GradientDrawable().apply {
+    private fun resolveUploadsPlaylist(handle: String, apiKey: String): String? {
+        val url = "https://www.googleapis.com/youtube/v3/channels" +
+            "?part=contentDetails&forHandle=${enc(handle)}&key=${enc(apiKey)}"
+        val items = JSONObject(httpGet(url)).optJSONArray("items") ?: return null
+        if (items.length() == 0) return null
+        return items.getJSONObject(0)
+            .getJSONObject("contentDetails")
+            .getJSONObject("relatedPlaylists")
+            .optString("uploads")
+            .ifBlank { null }
+    }
+
+    private fun fetchPlaylistVideos(playlistId: String, apiKey: String): List<Video> {
+        val url = "https://www.googleapis.com/youtube/v3/playlistItems" +
+            "?part=snippet&maxResults=24&playlistId=${enc(playlistId)}&key=${enc(apiKey)}"
+        val items = JSONObject(httpGet(url)).optJSONArray("items") ?: return emptyList()
+        val result = mutableListOf<Video>()
+        for (i in 0 until items.length()) {
+            val snippet = items.getJSONObject(i).optJSONObject("snippet") ?: continue
+            val videoId = snippet.optJSONObject("resourceId")?.optString("videoId").orEmpty()
+            val title = snippet.optString("title")
+            if (videoId.isBlank() || title.isBlank() || title == "Private video" || title == "Deleted video") continue
+            val thumbs = snippet.optJSONObject("thumbnails")
+            val thumb = listOf("maxres", "standard", "high", "medium", "default")
+                .firstNotNullOfOrNull { thumbs?.optJSONObject(it)?.optString("url")?.ifBlank { null } }
+                ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+            result += Video(
+                id = videoId,
+                title = title,
+                channel = snippet.optString("channelTitle"),
+                publishedAt = snippet.optString("publishedAt"),
+                thumbnail = thumb
+            )
+        }
+        return result
+    }
+
+    private fun httpGet(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 15000
+        conn.setRequestProperty("Accept", "application/json")
+        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val body = BufferedReader(InputStreamReader(stream)).use { it.readText() }
+        if (conn.responseCode !in 200..299) {
+            val message = try {
+                JSONObject(body).getJSONObject("error").optString("message")
+            } catch (e: Exception) {
+                "HTTP ${conn.responseCode}"
+            }
+            throw IllegalStateException(message.ifBlank { "HTTP ${conn.responseCode}" })
+        }
+        return body
+    }
+
+    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    // ---------- UI helpers (YouTube TV style) ----------
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: String, radius: Int, stroke: String? = null): GradientDrawable =
+        GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radiusDp).toFloat()
+            cornerRadius = dp(radius).toFloat()
             setColor(Color.parseColor(color))
+            if (stroke != null) setStroke(dp(3), Color.parseColor(stroke))
+        }
+
+    private fun label(text: String, size: Float, color: String = "#FFFFFF", bold: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(Color.parseColor(color))
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+
+    private fun focusable(view: View, normal: String, focused: String, radius: Int = 12) {
+        view.isFocusable = true
+        view.isFocusableInTouchMode = true
+        view.background = rounded(normal, radius)
+        view.setOnFocusChangeListener { v, hasFocus ->
+            v.background = rounded(if (hasFocus) focused else normal, radius, if (hasFocus) "#FFFFFF" else null)
+            v.scaleX = if (hasFocus) 1.04f else 1f
+            v.scaleY = if (hasFocus) 1.04f else 1f
+            if (hasFocus) v.bringToFront()
         }
     }
 
-    private fun createFocusedCardDrawable(color: String, radiusDp: Int): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radiusDp).toFloat()
-            setColor(Color.parseColor(color))
-            setStroke(dp(3), Color.WHITE)
+    private fun railButton(text: String, selected: Boolean = false, action: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            textSize = 18f
+            isAllCaps = false
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setTextColor(Color.WHITE)
+            setPadding(dp(18), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(56)
+            ).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) }
+            focusable(this, if (selected) "#272727" else "#0F0F0F", "#3D3D3D", 10)
+            setOnClickListener { action() }
+        }
+
+    private fun chip(text: String, selected: Boolean, action: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            textSize = 16f
+            isAllCaps = false
+            setTextColor(Color.parseColor(if (selected) "#0F0F0F" else "#FFFFFF"))
+            setPadding(dp(20), dp(6), dp(20), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)
+            ).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
+            focusable(this, if (selected) "#FFFFFF" else "#272727", "#3D3D3D", 10)
+            setOnClickListener { action() }
+        }
+
+    private fun loadImage(imageView: ImageView, url: String) {
+        imageView.tag = url
+        imageCache[url]?.let {
+            imageView.setImageBitmap(it)
+            return
+        }
+        thread {
+            try {
+                val bitmap = URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+                if (bitmap != null) {
+                    synchronized(imageCache) { imageCache[url] = bitmap }
+                    runOnUiThread { if (imageView.tag == url) imageView.setImageBitmap(bitmap) }
+                }
+            } catch (e: Exception) {
+                // Leave the dark placeholder if a thumbnail cannot load.
+            }
+        }
+    }
+
+    private fun prettyDate(iso: String): String {
+        return try {
+            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+            parser.timeZone = TimeZone.getTimeZone("UTC")
+            val date = parser.parse(iso) ?: return ""
+            SimpleDateFormat("MMM d, yyyy", Locale.US).format(date)
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    private fun visibleVideos(): List<Video> {
+        var list = videos
+        if (selectedChannel in channels.indices) {
+            val name = channels[selectedChannel].name
+            list = list.filter { it.channel.contains(name.substringBefore(" "), ignoreCase = true) || it.channel == name }
+            // Fall back to exact channel-title matching from the API response.
+            if (list.isEmpty()) list = videos.filter { it.channel.equals(name, ignoreCase = true) }
+        }
+        if (query.isNotBlank()) {
+            list = list.filter {
+                it.title.contains(query, ignoreCase = true) || it.channel.contains(query, ignoreCase = true)
+            }
+        }
+        return list
+    }
+
+    // ---------- Screens ----------
+
+    private fun showHome() {
+        showingPlayer = false
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#0F0F0F"))
+        }
+
+        // Left rail, like YouTube on TV.
+        val rail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(24), dp(8), dp(16))
+            layoutParams = LinearLayout.LayoutParams(dp(250), ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        val logoRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, 0, dp(20))
+        }
+        logoRow.addView(label("▶", 20f, "#FFFFFF", true).apply {
+            gravity = Gravity.CENTER
+            background = rounded("#FF0000", 8)
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(32))
+        })
+        logoRow.addView(label(" Kids English", 20f, "#FFFFFF", true))
+        rail.addView(logoRow)
+        rail.addView(railButton("⌂   Home", selectedChannel == -1) {
+            selectedChannel = -1
+            query = ""
+            showHome()
+        })
+        rail.addView(railButton("▦   Channels") {
+            selectedChannel = 0
+            showHome()
+        })
+        rail.addView(railButton("↻   Refresh") { fetchVideos() })
+        rail.addView(label("Subscriptions", 16f, "#AAAAAA", true).apply {
+            setPadding(dp(18), dp(22), 0, dp(8))
+        })
+        channels.forEachIndexed { index, channel ->
+            rail.addView(railButton("${channel.name.first()}   ${channel.name}", selectedChannel == index) {
+                selectedChannel = index
+                showHome()
+            })
+        }
+        root.addView(rail)
+
+        // Main column.
+        val main = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            setPadding(dp(12), dp(20), dp(28), dp(16))
+        }
+
+        // Search bar, like YouTube.
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val searchField = EditText(this).apply {
+            hint = "Search"
+            setText(query)
+            textSize = 18f
+            isSingleLine = true
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#AAAAAA"))
+            setPadding(dp(22), dp(10), dp(22), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f)
+            background = rounded("#121212", 26, "#303030")
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        searchRow.addView(searchField)
+        searchRow.addView(Button(this).apply {
+            text = "⌕"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(dp(76), dp(52)).apply {
+                setMargins(dp(8), 0, dp(16), 0)
+            }
+            focusable(this, "#222222", "#3D3D3D", 26)
+            setOnClickListener {
+                query = searchField.text.toString().trim()
+                showHome()
+            }
+        })
+        searchRow.addView(label("K", 20f, "#FFFFFF", true).apply {
+            gravity = Gravity.CENTER
+            background = rounded("#7B1FA2", 26)
+            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+        })
+        main.addView(searchRow)
+
+        // Filter chips.
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        chips.addView(chip("All", selectedChannel == -1) {
+            selectedChannel = -1
+            showHome()
+        })
+        channels.forEachIndexed { index, channel ->
+            chips.addView(chip(channel.name, selectedChannel == index) {
+                selectedChannel = index
+                showHome()
+            })
+        }
+        main.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chips)
+        })
+
+        if (status.isNotBlank()) {
+            main.addView(label(status, 20f, "#AAAAAA").apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(24), dp(40), dp(24), dp(24))
+            })
+        }
+
+        // Video grid, 3 across.
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val visible = visibleVideos()
+        if (visible.isEmpty() && status.isBlank()) {
+            grid.addView(label("No videos match your search.", 20f, "#AAAAAA").apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(24), dp(40), dp(24), dp(24))
+            })
+        }
+        visible.chunked(3).forEach { rowVideos ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            rowVideos.forEach { video -> row.addView(videoCard(video)) }
+            repeat(3 - rowVideos.size) {
+                row.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                })
+            }
+            grid.addView(row)
+        }
+        main.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(grid)
+        })
+        root.addView(main)
+        setContentView(root)
+
+        root.post {
+            val firstCard = findFirstFocusable(grid)
+            (firstCard ?: searchField).requestFocus()
+        }
+    }
+
+    private fun findFirstFocusable(parent: ViewGroup): View? {
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i)
+            if (child.isFocusable && child.isClickable) return child
+            if (child is ViewGroup) findFirstFocusable(child)?.let { return it }
+        }
+        return null
+    }
+
+    private fun videoCard(video: Video): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                setMargins(dp(8), dp(10), dp(8), dp(10))
+            }
+            isClickable = true
+            focusable(this, "#0F0F0F", "#272727", 14)
+            setOnClickListener { showPlayer(video) }
+        }
+        val thumb = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(Color.parseColor("#272727"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(170)
+            )
+        }
+        loadImage(thumb, video.thumbnail)
+        card.addView(thumb)
+        card.addView(label(video.title, 17f, "#FFFFFF", true).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(10), 0, dp(4))
+        })
+        card.addView(label(video.channel, 14f, "#AAAAAA"))
+        card.addView(label(prettyDate(video.publishedAt), 14f, "#AAAAAA"))
+        return card
+    }
+
+    private fun showPlayer(video: Video) {
+        showingPlayer = true
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#0F0F0F"))
+            setPadding(dp(28), dp(24), dp(28), dp(24))
+        }
+
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2.2f)
+        }
+        val webView = WebView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(520)
+            )
+            setBackgroundColor(Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+            val html = """
+                <!doctype html><html><head>
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <style>html,body{margin:0;background:#000;height:100%}iframe{border:0;width:100%;height:100%}</style>
+                </head><body>
+                <iframe src="https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&playsinline=1"
+                  allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+                </body></html>
+            """.trimIndent()
+            loadDataWithBaseURL("https://www.youtube-nocookie.com", html, "text/html", "UTF-8", null)
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        playerWebView = webView
+        left.addView(webView)
+        left.addView(label(video.title, 24f, "#FFFFFF", true).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(16), 0, dp(6))
+        })
+        left.addView(label("${video.channel}  •  ${prettyDate(video.publishedAt)}", 16f, "#AAAAAA"))
+        left.addView(Button(this).apply {
+            text = "Open in YouTube app"
+            textSize = 17f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(dp(300), dp(54)).apply {
+                setMargins(0, dp(16), 0, 0)
+            }
+            focusable(this, "#272727", "#3D3D3D", 26)
+            setOnClickListener { openInYouTube(video) }
+        })
+        root.addView(left)
+
+        // Up next, only from the same six channels.
+        val right = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                setMargins(dp(28), 0, 0, 0)
+            }
+        }
+        right.addView(label("Up next", 20f, "#FFFFFF", true).apply {
+            setPadding(0, 0, 0, dp(12))
+        })
+        val related = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        videos.filter { it.id != video.id }.take(20).forEach { next ->
+            related.addView(relatedRow(next))
+        }
+        right.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(related)
+        })
+        root.addView(right)
+        setContentView(root)
+        webView.requestFocus()
+    }
+
+    private fun relatedRow(video: Video): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, dp(4), 0, dp(4)) }
+            isClickable = true
+            focusable(this, "#0F0F0F", "#272727", 12)
+            setOnClickListener {
+                playerWebView?.destroy()
+                showPlayer(video)
+            }
+        }
+        val thumb = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(Color.parseColor("#272727"))
+            layoutParams = LinearLayout.LayoutParams(dp(168), dp(94))
+        }
+        loadImage(thumb, video.thumbnail)
+        row.addView(thumb)
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        texts.addView(label(video.title, 15f, "#FFFFFF", true).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        texts.addView(label(video.channel, 13f, "#AAAAAA"))
+        row.addView(texts)
+        return row
+    }
+
+    private fun openInYouTube(video: Video) {
+        val uri = Uri.parse("https://www.youtube.com/watch?v=${video.id}")
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "YouTube app not found on this TV", Toast.LENGTH_LONG).show()
         }
     }
 }
