@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Kids English Academy TV"
-include(":app")
+include ':app'
