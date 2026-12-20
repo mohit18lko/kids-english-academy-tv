@@ -31,6 +31,12 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: gradle testDebugUnitTest assembleDebug --stacktrace
 
+      - name: Enable KVM for emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Emulator smoke test portrait not black
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -38,6 +44,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: Nexus 6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.kids.englishacademytv.debug/com.kids.englishacademytv.MainActivity
