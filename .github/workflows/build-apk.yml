@@ -31,6 +31,21 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: gradle testDebugUnitTest assembleDebug --stacktrace
 
+      - name: Emulator smoke test portrait not black
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: Nexus 6
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -n com.kids.englishacademytv.debug/com.kids.englishacademytv.MainActivity
+            sleep 20
+            adb exec-out screencap -p > /tmp/screen.png
+            python3 -m pip install --quiet pillow
+            python3 -c "from PIL import Image; im=Image.open('/tmp/screen.png').convert('RGB'); print('screenshot',im.size); assert im.height>im.width; px=list(im.resize((90,160)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('non-black ratio',ratio); assert ratio>0.03, 'black screen'"
+
       - name: Prepare TV download file
         run: cp app/build/outputs/apk/debug/app-debug.apk kids-english-academy-tv.apk
 
@@ -43,7 +58,7 @@ jobs:
       - name: Publish direct APK download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1
-          name: Kids English Academy TV v2.1
+          tag_name: v2.2
+          name: Kids English Academy TV v2.2
           body: Download kids-english-academy-tv.apk and install it on the Sony Bravia TV.
           files: kids-english-academy-tv.apk
