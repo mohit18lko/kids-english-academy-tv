@@ -52,7 +52,19 @@ jobs:
             sleep 20
             adb exec-out screencap -p > /tmp/screen.png
             python3 -m pip install --quiet pillow
-            python3 -c "from PIL import Image; im=Image.open('/tmp/screen.png').convert('RGB'); print('screenshot',im.size); assert im.height>im.width; px=list(im.resize((90,160)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('non-black ratio',ratio); assert ratio>0.03, 'black screen'"
+            python3 -c "from PIL import Image; im=Image.open('/tmp/screen.png').convert('RGB'); print('portrait screenshot',im.size); assert im.height>im.width; px=list(im.resize((90,160)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('portrait non-black ratio',ratio); assert ratio>0.03, 'black screen'"
+            adb shell settings put system accelerometer_rotation 0
+            adb shell settings put system user_rotation 1
+            sleep 8
+            adb exec-out screencap -p > /tmp/landscape.png
+            python3 -c "from PIL import Image; im=Image.open('/tmp/landscape.png').convert('RGB'); print('landscape screenshot',im.size); assert im.width>im.height; px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('landscape non-black ratio',ratio); assert ratio>0.03, 'landscape black screen'"
+            adb shell input tap 900 500
+            sleep 12
+            adb exec-out screencap -p > /tmp/player.png
+            python3 -c "from PIL import Image; im=Image.open('/tmp/player.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); blue=sum(1 for r,g,b in px if b>150 and b>r+60 and b>g+60)/len(px); print('player screenshot',im.size,'blue ratio',blue); assert blue<0.60, 'blue screen player'"
+            adb shell pidof com.kids.englishacademytv.debug
+            adb logcat -d > /tmp/logcat.txt
+            ! grep -A5 "FATAL EXCEPTION" /tmp/logcat.txt | grep -q "com.kids.englishacademytv"
 
       - name: Prepare TV download file
         run: cp app/build/outputs/apk/debug/app-debug.apk kids-english-academy-tv.apk
@@ -66,7 +78,7 @@ jobs:
       - name: Publish direct APK download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.3
-          name: Kids English Academy TV v2.3
+          tag_name: v3.0
+          name: Kids English Academy TV v3.0
           body: Download kids-english-academy-tv.apk and install it on the Sony Bravia TV.
           files: kids-english-academy-tv.apk
