@@ -16,6 +16,16 @@ class VideoFilterTest {
     }
 
     @Test
+    fun parsesChannelInputs() {
+        assertEquals("@SuperSimpleSongs", MainActivity.extractHandle("https://youtube.com/@SuperSimpleSongs"))
+        assertEquals("@CoComelon", MainActivity.extractHandle("@CoComelon"))
+        assertEquals(
+            "UCbCmjCuTUZos6Inko4u57UQ",
+            MainActivity.extractChannelId("https://youtube.com/channel/UCbCmjCuTUZos6Inko4u57UQ")
+        )
+    }
+
+    @Test
     fun shortsAreCompletelyDisabled() {
         assertFalse(MainActivity.isNonShort(45, "ABC song"))
         assertFalse(MainActivity.isNonShort(180, "ABC song"))
