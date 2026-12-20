@@ -11,6 +11,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.LruCache
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -29,6 +32,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -39,6 +44,7 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
@@ -79,13 +85,19 @@ class MainActivity : AppCompatActivity() {
     private var showingSettings = false
     private var settingsMessage = ""
     private var loadingMore = false
-    private var homeScroll: ScrollView? = null
+    private var homeRecycler: RecyclerView? = null
+    private var videoAdapter: VideoAdapter? = null
+    private var loadMoreButton: Button? = null
     private var selectedChannel = -1 // -1 = All
     private var query = ""
     private var status = "Loading videos…"
     private var playerWebView: WebView? = null
     private var showingPlayer = false
-    private val imageCache = mutableMapOf<String, Bitmap>()
+    private val imageCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    private val imageExecutor = Executors.newFixedThreadPool(4)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,6 +150,10 @@ class MainActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val video = currentVideo
+        if (showingPlayer) {
+            playerWebView?.destroy()
+            playerWebView = null
+        }
         when {
             showingPlayer && video != null -> showPlayer(video)
             showingSettings -> showSettings()
@@ -176,21 +192,17 @@ class MainActivity : AppCompatActivity() {
         if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && !showingPlayer && !showingSettings &&
             !showingChannels && searchResults == null
         ) {
-            val scroll = homeScroll
-            val nearBottom = scroll != null && scroll.getChildAt(0) != null &&
-                scroll.scrollY + scroll.height >= scroll.getChildAt(0).height - dp(500)
-            val focusedId = currentFocus?.tag as? String
-            val visible = visibleVideos()
-            val columns = if (isPortrait()) 1 else 3
-            val lastRowIds = visible.takeLast(columns).map { it.id }.toSet()
-            if (nearBottom || focusedId in lastRowIds) {
-                loadMoreVideos()
-            }
+            val recycler = homeRecycler
+            val layout = recycler?.layoutManager as? GridLayoutManager
+            val lastVisible = layout?.findLastVisibleItemPosition() ?: -1
+            val total = videoAdapter?.itemCount ?: 0
+            if (total > 0 && lastVisible >= total - 6) loadMoreVideos()
         }
         return super.onKeyDown(keyCode, event)
     }
 
     override fun onDestroy() {
+        imageExecutor.shutdownNow()
         playerWebView?.destroy()
         super.onDestroy()
     }
@@ -261,7 +273,7 @@ class MainActivity : AppCompatActivity() {
     private fun fetchPlaylistVideos(channel: ChannelDef, apiKey: String): List<Video> {
         val page = channel.nextPageToken?.let { "&pageToken=${enc(it)}" } ?: ""
         val url = "https://www.googleapis.com/youtube/v3/playlistItems" +
-            "?part=snippet&maxResults=50&playlistId=${enc(channel.uploadsPlaylist)}$page&key=${enc(apiKey)}"
+            "?part=snippet&maxResults=24&playlistId=${enc(channel.uploadsPlaylist)}$page&key=${enc(apiKey)}"
         val json = JSONObject(httpGet(url))
         channel.nextPageToken = json.optString("nextPageToken").ifBlank { null }
         channel.hasMore = channel.nextPageToken != null
@@ -297,8 +309,7 @@ class MainActivity : AppCompatActivity() {
         val apiKey = BuildConfig.YOUTUBE_API_KEY
         if (apiKey.isBlank()) return
         loadingMore = true
-        status = "Loading more videos…"
-        showHome()
+        loadMoreButton?.text = "Loading more…"
         thread {
             try {
                 val candidates = mutableListOf<Video>()
@@ -310,17 +321,26 @@ class MainActivity : AppCompatActivity() {
                 val more = enrichAndFilter(candidates, apiKey)
                     .sortedByDescending { it.publishedAt }
                 runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
                     val existingIds = videos.map { it.id }.toSet()
-                    videos = videos + more.filter { it.id !in existingIds }
+                    val added = more.filter { it.id !in existingIds }
+                    videos = videos + added
                     loadingMore = false
-                    status = ""
-                    if (!showingPlayer && !showingSettings) showHome()
+                    loadMoreButton?.text = "Load more videos"
+                    loadMoreButton?.visibility =
+                        if (channels.any { it.hasMore }) View.VISIBLE else View.GONE
+                    // Append only; do not rebuild the whole screen.
+                    if (!showingPlayer && !showingSettings && selectedChannel == -1) {
+                        videoAdapter?.append(added)
+                    } else if (!showingPlayer && !showingSettings) {
+                        videoAdapter?.submit(visibleVideos())
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     loadingMore = false
-                    status = "Could not load more videos: ${e.message ?: "network error"}"
-                    if (!showingPlayer && !showingSettings) showHome()
+                    loadMoreButton?.text = "Load more videos"
+                    Toast.makeText(this, "Could not load more videos", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -437,7 +457,7 @@ class MainActivity : AppCompatActivity() {
                     if (!resolveChannel(channel, apiKey)) continue
                     // channelId restricts every search request to one of the given 6 channels.
                     val url = "https://www.googleapis.com/youtube/v3/search" +
-                        "?part=snippet&type=video&maxResults=25&order=relevance&safeSearch=strict" +
+                        "?part=snippet&type=video&maxResults=15&order=relevance&safeSearch=strict" +
                         "&channelId=${enc(channel.id)}&q=${enc(q)}&key=${enc(apiKey)}"
                     val items = JSONObject(httpGet(url)).optJSONArray("items") ?: continue
                     val found = mutableListOf<Video>()
@@ -554,16 +574,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadImage(imageView: ImageView, url: String) {
         imageView.tag = url
-        imageCache[url]?.let {
+        imageView.setImageBitmap(null)
+        imageCache.get(url)?.let {
             imageView.setImageBitmap(it)
             return
         }
-        thread {
+        imageExecutor.execute {
             try {
-                val bitmap = URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+                val bytes = URL(url).openStream().use { it.readBytes() }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 640 || bounds.outHeight / sample > 360) sample *= 2
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                 if (bitmap != null) {
-                    synchronized(imageCache) { imageCache[url] = bitmap }
-                    runOnUiThread { if (imageView.tag == url) imageView.setImageBitmap(bitmap) }
+                    imageCache.put(url, bitmap)
+                    mainHandler.post {
+                        if (!isDestroyed && imageView.tag == url) imageView.setImageBitmap(bitmap)
+                    }
                 }
             } catch (e: Exception) {
                 // Leave the dark placeholder if a thumbnail cannot load.
@@ -609,11 +638,14 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
         }
 
-        // Left rail, like YouTube on TV.
+        // Left rail, like YouTube on TV. Compact on phone landscape.
+        val compactRail = !isTelevision() && !portrait
         val rail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(24), dp(8), dp(16))
-            layoutParams = LinearLayout.LayoutParams(dp(250), ViewGroup.LayoutParams.MATCH_PARENT)
+            setPadding(dp(if (compactRail) 6 else 16), dp(16), dp(6), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                dp(if (compactRail) 82 else 250), ViewGroup.LayoutParams.MATCH_PARENT
+            )
         }
         val logoRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -625,33 +657,35 @@ class MainActivity : AppCompatActivity() {
             background = rounded("#FF0000", 8)
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(32))
         })
-        logoRow.addView(label(" Kids English", 20f, "#FFFFFF", true))
+        if (!compactRail) logoRow.addView(label(" Kids English", 20f, "#FFFFFF", true))
         rail.addView(logoRow)
-        rail.addView(railButton("⌂   Home", selectedChannel == -1) {
+        rail.addView(railButton(if (compactRail) "⌂" else "⌂   Home", selectedChannel == -1) {
             selectedChannel = -1
             query = ""
             searchResults = null
             status = ""
             showHome()
         })
-        rail.addView(railButton("▦   Channels") {
+        rail.addView(railButton(if (compactRail) "▦" else "▦   Channels") {
             selectedChannel = 0
             showHome()
         })
-        rail.addView(railButton("↻   Refresh") {
+        rail.addView(railButton(if (compactRail) "↻" else "↻   Refresh") {
             query = ""
             searchResults = null
             fetchVideos()
         })
-        rail.addView(railButton("⚙   Settings") { showSettings() })
-        rail.addView(label("Subscriptions", 16f, "#AAAAAA", true).apply {
-            setPadding(dp(18), dp(22), 0, dp(8))
-        })
-        channels.forEachIndexed { index, channel ->
-            rail.addView(railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
-                selectedChannel = index
-                showHome()
+        rail.addView(railButton(if (compactRail) "⚙" else "⚙   Settings") { showSettings() })
+        if (!compactRail) {
+            rail.addView(label("Subscriptions", 16f, "#AAAAAA", true).apply {
+                setPadding(dp(18), dp(22), 0, dp(8))
             })
+            channels.forEachIndexed { index, channel ->
+                rail.addView(railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
+                    selectedChannel = index
+                    showHome()
+                })
+            }
         }
         if (!portrait) root.addView(rail)
 
@@ -752,63 +786,131 @@ class MainActivity : AppCompatActivity() {
         if (status.isNotBlank()) {
             main.addView(label(status, 20f, "#AAAAAA").apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(24), dp(40), dp(24), dp(24))
+                setPadding(dp(24), dp(16), dp(24), dp(8))
             })
         }
 
-        // Video grid: 1 across in phone portrait, 3 across in landscape/TV.
-        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val visible = visibleVideos()
-        if (visible.isEmpty() && status.isBlank()) {
-            grid.addView(label("No long videos found.", 20f, "#AAAAAA").apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(24), dp(40), dp(24), dp(24))
-            })
+        // Lightweight recycled grid, like YouTube. Only visible cards exist.
+        val columns = when {
+            portrait -> 1
+            isTelevision() -> 3
+            else -> 2
         }
-        val columns = if (portrait) 1 else 3
-        visible.chunked(columns).forEach { rowVideos ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            rowVideos.forEach { video -> row.addView(videoCard(video)) }
-            repeat(columns - rowVideos.size) {
-                row.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-                })
-            }
-            grid.addView(row)
-        }
-        if (searchResults == null && channels.any { it.hasMore }) {
-            grid.addView(Button(this).apply {
-                text = if (loadingMore) "Loading more…" else "Load more videos"
-                textSize = 18f
-                isAllCaps = false
-                setTextColor(Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams(dp(320), dp(56)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    setMargins(0, dp(16), 0, dp(24))
+        val adapter = VideoAdapter(visibleVideos().toMutableList())
+        videoAdapter = adapter
+        val recycler = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(this@MainActivity, columns)
+            this.adapter = adapter
+            setHasFixedSize(false)
+            itemAnimator = null
+            setPadding(0, dp(8), 0, dp(8))
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                    if (dy <= 0) return
+                    val layout = rv.layoutManager as? GridLayoutManager ?: return
+                    if (layout.findLastVisibleItemPosition() >= adapter.itemCount - 6) {
+                        loadMoreVideos()
+                    }
                 }
-                focusable(this, "#272727", "#3D3D3D", 28)
-                setOnClickListener { loadMoreVideos() }
             })
         }
-        val scroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            addView(grid)
-        }
-        homeScroll = scroll
-        scroll.viewTreeObserver.addOnScrollChangedListener {
-            val child = scroll.getChildAt(0)
-            if (child != null && scroll.scrollY + scroll.height >= child.height - dp(600)) {
-                loadMoreVideos()
+        homeRecycler = recycler
+        main.addView(recycler)
+        val moreButton = Button(this).apply {
+            text = if (loadingMore) "Loading more…" else "Load more videos"
+            textSize = 16f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            visibility = if (searchResults == null && channels.any { it.hasMore }) {
+                View.VISIBLE
+            } else View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(300), dp(50)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setMargins(0, dp(4), 0, dp(4))
             }
+            focusable(this, "#272727", "#3D3D3D", 25)
+            setOnClickListener { loadMoreVideos() }
         }
-        main.addView(scroll)
+        loadMoreButton = moreButton
+        main.addView(moreButton)
         root.addView(main)
         setContentView(root)
-
-        root.post {
-            val firstCard = findFirstFocusable(grid)
-            (firstCard ?: searchField).requestFocus()
+        if (isTelevision()) {
+            recycler.post { recycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
         }
+    }
+
+    private inner class VideoAdapter(
+        private val items: MutableList<Video>
+    ) : RecyclerView.Adapter<VideoAdapter.Holder>() {
+        inner class Holder(
+            val card: LinearLayout,
+            val thumb: ImageView,
+            val title: TextView,
+            val meta: TextView
+        ) : RecyclerView.ViewHolder(card)
+
+        fun submit(newItems: List<Video>) {
+            items.clear()
+            items.addAll(newItems)
+            notifyDataSetChanged()
+        }
+
+        fun append(newItems: List<Video>) {
+            if (newItems.isEmpty()) return
+            val start = items.size
+            items.addAll(newItems)
+            notifyItemRangeInserted(start, newItems.size)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val thumb = ImageView(this@MainActivity).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(Color.parseColor("#272727"))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(if (isPortrait()) 210 else 150)
+                )
+            }
+            val title = label("", 16f, "#FFFFFF", true).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, dp(9), 0, dp(3))
+            }
+            val meta = label("", 13f, "#AAAAAA").apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            val card = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(7), dp(7), dp(7), dp(10))
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(dp(7), dp(7), dp(7), dp(7)) }
+                isClickable = true
+                focusable(this, "#0F0F0F", "#272727", 14)
+                addView(thumb)
+                addView(title)
+                addView(meta)
+            }
+            return Holder(card, thumb, title, meta)
+        }
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val video = items[position]
+            holder.card.tag = video.id
+            holder.title.text = video.title
+            holder.meta.text = "${video.channel}  •  ${prettyDate(video.publishedAt)}"
+            holder.card.setOnClickListener { showPlayer(video) }
+            loadImage(holder.thumb, video.thumbnail)
+        }
+
+        override fun getItemCount(): Int = items.size
     }
 
     private fun findFirstFocusable(parent: ViewGroup): View? {
@@ -977,44 +1079,13 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun videoCard(video: Video): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(12))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(dp(8), dp(10), dp(8), dp(10))
-            }
-            isClickable = true
-            tag = video.id
-            focusable(this, "#0F0F0F", "#272727", 14)
-            setOnClickListener { showPlayer(video) }
-        }
-        val thumb = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundColor(Color.parseColor("#272727"))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(if (isPortrait()) 220 else 170)
-            )
-        }
-        loadImage(thumb, video.thumbnail)
-        card.addView(thumb)
-        card.addView(label(video.title, 17f, "#FFFFFF", true).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(10), 0, dp(4))
-        })
-        card.addView(label(video.channel, 14f, "#AAAAAA"))
-        card.addView(label(prettyDate(video.publishedAt), 14f, "#AAAAAA"))
-        return card
-    }
-
     private fun showPlayer(video: Video) {
         showingPlayer = true
         showingChannels = false
         showingSettings = false
         currentVideo = video
-        if (isTelevision()) {
-            // TV playback is always fullscreen, with no Up next section.
+        if (isTelevision() || !isPortrait()) {
+            // Landscape playback is always fullscreen, with no Up next section.
             window.decorView.systemUiVisibility =
                 View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
@@ -1025,9 +1096,14 @@ class MainActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 setBackgroundColor(Color.BLACK)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                settings.userAgentString =
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
                 webChromeClient = WebChromeClient()
                 webViewClient = WebViewClient()
                 val html = """
@@ -1068,12 +1144,17 @@ class MainActivity : AppCompatActivity() {
         }
         val webView = WebView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(if (portrait) 240 else 520)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(240)
             )
             setBackgroundColor(Color.BLACK)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            settings.userAgentString =
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
             webChromeClient = WebChromeClient()
             webViewClient = WebViewClient()
             val html = """
