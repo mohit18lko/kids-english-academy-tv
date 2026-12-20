@@ -29,7 +29,7 @@ jobs:
       - name: Build installable debug APK
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-        run: gradle assembleDebug --stacktrace
+        run: gradle testDebugUnitTest assembleDebug --stacktrace
 
       - name: Prepare TV download file
         run: cp app/build/outputs/apk/debug/app-debug.apk kids-english-academy-tv.apk
@@ -43,7 +43,7 @@ jobs:
       - name: Publish direct APK download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0
-          name: Kids English Academy TV v2.0
+          tag_name: v2.1
+          name: Kids English Academy TV v2.1
           body: Download kids-english-academy-tv.apk and install it on the Sony Bravia TV.
           files: kids-english-academy-tv.apk
