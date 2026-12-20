@@ -13,8 +13,8 @@ android {
         applicationId 'com.kids.englishacademytv'
         minSdk 21
         targetSdk 34
-        versionCode 5
-        versionName '2.3'
+        versionCode 6
+        versionName '3.0'
         buildConfigField 'String', 'YOUTUBE_API_KEY', "\"${youtubeApiKey}\""
     }
 
@@ -43,5 +43,6 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.activity:activity:1.9.1'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
     testImplementation 'junit:junit:4.13.2'
 }
