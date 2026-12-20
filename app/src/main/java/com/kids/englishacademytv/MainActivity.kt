@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -28,6 +29,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -42,10 +44,12 @@ import kotlin.concurrent.thread
 class MainActivity : AppCompatActivity() {
 
     private data class ChannelDef(
-        val name: String,
-        val handle: String,
+        var name: String,
+        var handle: String,
         var id: String = "",
-        var uploadsPlaylist: String = ""
+        var uploadsPlaylist: String = "",
+        var nextPageToken: String? = null,
+        var hasMore: Boolean = true
     )
     private data class Video(
         val id: String,
@@ -57,8 +61,8 @@ class MainActivity : AppCompatActivity() {
         val durationSeconds: Int = 0
     )
 
-    // Only these six channels are ever fetched or shown.
-    private val channels = listOf(
+    // Default selected channels; user can add/remove in Settings (gear).
+    private fun defaultChannels() = mutableListOf(
         ChannelDef("Super Simple Songs", "@SuperSimpleSongs"),
         ChannelDef("CoComelon", "@CoComelon"),
         ChannelDef("Pinkfong Baby Shark", "@Pinkfong"),
@@ -66,11 +70,16 @@ class MainActivity : AppCompatActivity() {
         ChannelDef("Little Baby Bum", "@littlebabybum"),
         ChannelDef("Bounce Patrol", "@BouncePatrol")
     )
+    private var channels: MutableList<ChannelDef> = defaultChannels()
 
     private var videos: List<Video> = emptyList()
     private var searchResults: List<Video>? = null
     private var currentVideo: Video? = null
     private var showingChannels = false
+    private var showingSettings = false
+    private var settingsMessage = ""
+    private var loadingMore = false
+    private var homeScroll: ScrollView? = null
     private var selectedChannel = -1 // -1 = All
     private var query = ""
     private var status = "Loading videos…"
@@ -86,14 +95,54 @@ class MainActivity : AppCompatActivity() {
         } else {
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+        loadChannels()
         showHome()
         fetchVideos()
+    }
+
+    private fun loadChannels() {
+        val saved = getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .getString("channels", null) ?: return
+        try {
+            val array = JSONArray(saved)
+            val loaded = mutableListOf<ChannelDef>()
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                loaded += ChannelDef(
+                    name = o.optString("name"),
+                    handle = o.optString("handle"),
+                    id = o.optString("id"),
+                    uploadsPlaylist = o.optString("uploads")
+                )
+            }
+            channels = loaded
+        } catch (e: Exception) {
+            channels = defaultChannels()
+        }
+    }
+
+    private fun saveChannels() {
+        val array = JSONArray()
+        channels.forEach { channel ->
+            array.put(JSONObject().apply {
+                put("name", channel.name)
+                put("handle", channel.handle)
+                put("id", channel.id)
+                put("uploads", channel.uploadsPlaylist)
+            })
+        }
+        getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+            .putString("channels", array.toString()).apply()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val video = currentVideo
-        if (showingPlayer && video != null) showPlayer(video) else showHome()
+        when {
+            showingPlayer && video != null -> showPlayer(video)
+            showingSettings -> showSettings()
+            else -> showHome()
+        }
     }
 
     private fun isTelevision(): Boolean {
@@ -107,7 +156,10 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (showingChannels) {
+        if (showingSettings) {
+            showingSettings = false
+            showHome()
+        } else if (showingChannels) {
             showingChannels = false
             showHome()
         } else if (showingPlayer) {
@@ -118,6 +170,24 @@ class MainActivity : AppCompatActivity() {
         } else {
             super.onBackPressed()
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && !showingPlayer && !showingSettings &&
+            !showingChannels && searchResults == null
+        ) {
+            val scroll = homeScroll
+            val nearBottom = scroll != null && scroll.getChildAt(0) != null &&
+                scroll.scrollY + scroll.height >= scroll.getChildAt(0).height - dp(500)
+            val focusedId = currentFocus?.tag as? String
+            val visible = visibleVideos()
+            val columns = if (isPortrait()) 1 else 3
+            val lastRowIds = visible.takeLast(columns).map { it.id }.toSet()
+            if (nearBottom || focusedId in lastRowIds) {
+                loadMoreVideos()
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onDestroy() {
@@ -134,7 +204,14 @@ class MainActivity : AppCompatActivity() {
             showHome()
             return
         }
+        if (channels.isEmpty()) {
+            videos = emptyList()
+            status = "No channels selected. Tap the gear ⚙ to add a YouTube channel."
+            if (!showingSettings) showHome()
+            return
+        }
         status = "Loading videos…"
+        channels.forEach { it.nextPageToken = null; it.hasMore = true }
         thread {
             try {
                 val candidates = mutableListOf<Video>()
@@ -148,13 +225,13 @@ class MainActivity : AppCompatActivity() {
                     .sortedByDescending { it.publishedAt }
                 runOnUiThread {
                     videos = sorted
-                    status = if (sorted.isEmpty()) "No long videos found from the 6 channels." else ""
-                    if (!showingPlayer) showHome()
+                    status = if (sorted.isEmpty()) "No long videos found from the selected channels." else ""
+                    if (!showingPlayer && !showingSettings) showHome()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     status = "Could not load videos: ${e.message ?: "network error"}"
-                    if (!showingPlayer) showHome()
+                    if (!showingPlayer && !showingSettings) showHome()
                 }
             }
         }
@@ -162,12 +239,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun resolveChannel(channel: ChannelDef, apiKey: String): Boolean {
         if (channel.id.isNotBlank() && channel.uploadsPlaylist.isNotBlank()) return true
+        val lookup = if (channel.id.isNotBlank()) "id=${enc(channel.id)}"
+            else "forHandle=${enc(channel.handle)}"
         val url = "https://www.googleapis.com/youtube/v3/channels" +
-            "?part=contentDetails&forHandle=${enc(channel.handle)}&key=${enc(apiKey)}"
+            "?part=snippet,contentDetails&$lookup&key=${enc(apiKey)}"
         val items = JSONObject(httpGet(url)).optJSONArray("items") ?: return false
         if (items.length() == 0) return false
         val item = items.getJSONObject(0)
         channel.id = item.optString("id")
+        item.optJSONObject("snippet")?.let { snippet ->
+            snippet.optString("title").ifBlank { null }?.let { channel.name = it }
+            snippet.optString("customUrl").ifBlank { null }?.let { channel.handle = it }
+        }
         channel.uploadsPlaylist = item
             .getJSONObject("contentDetails")
             .getJSONObject("relatedPlaylists")
@@ -176,9 +259,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fetchPlaylistVideos(channel: ChannelDef, apiKey: String): List<Video> {
+        val page = channel.nextPageToken?.let { "&pageToken=${enc(it)}" } ?: ""
         val url = "https://www.googleapis.com/youtube/v3/playlistItems" +
-            "?part=snippet&maxResults=50&playlistId=${enc(channel.uploadsPlaylist)}&key=${enc(apiKey)}"
-        val items = JSONObject(httpGet(url)).optJSONArray("items") ?: return emptyList()
+            "?part=snippet&maxResults=50&playlistId=${enc(channel.uploadsPlaylist)}$page&key=${enc(apiKey)}"
+        val json = JSONObject(httpGet(url))
+        channel.nextPageToken = json.optString("nextPageToken").ifBlank { null }
+        channel.hasMore = channel.nextPageToken != null
+        val items = json.optJSONArray("items") ?: return emptyList()
         val result = mutableListOf<Video>()
         for (i in 0 until items.length()) {
             val snippet = items.getJSONObject(i).optJSONObject("snippet") ?: continue
@@ -199,6 +286,108 @@ class MainActivity : AppCompatActivity() {
             )
         }
         return result
+    }
+
+    private fun loadMoreVideos() {
+        if (loadingMore || searchResults != null || channels.isEmpty()) return
+        val targets = if (selectedChannel in channels.indices) {
+            listOf(channels[selectedChannel])
+        } else channels.toList()
+        if (targets.none { it.hasMore }) return
+        val apiKey = BuildConfig.YOUTUBE_API_KEY
+        if (apiKey.isBlank()) return
+        loadingMore = true
+        status = "Loading more videos…"
+        showHome()
+        thread {
+            try {
+                val candidates = mutableListOf<Video>()
+                for (channel in targets) {
+                    if (!channel.hasMore) continue
+                    if (!resolveChannel(channel, apiKey)) continue
+                    candidates += fetchPlaylistVideos(channel, apiKey)
+                }
+                val more = enrichAndFilter(candidates, apiKey)
+                    .sortedByDescending { it.publishedAt }
+                runOnUiThread {
+                    val existingIds = videos.map { it.id }.toSet()
+                    videos = videos + more.filter { it.id !in existingIds }
+                    loadingMore = false
+                    status = ""
+                    if (!showingPlayer && !showingSettings) showHome()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    loadingMore = false
+                    status = "Could not load more videos: ${e.message ?: "network error"}"
+                    if (!showingPlayer && !showingSettings) showHome()
+                }
+            }
+        }
+    }
+
+    private fun addChannelFromInput(raw: String) {
+        val input = raw.trim()
+        if (input.isBlank()) return
+        val apiKey = BuildConfig.YOUTUBE_API_KEY
+        if (apiKey.isBlank()) {
+            settingsMessage = "YouTube API key is missing."
+            showSettings()
+            return
+        }
+        settingsMessage = "Adding channel…"
+        showSettings()
+        thread {
+            try {
+                val channelId = extractChannelId(input)
+                val handle = extractHandle(input)
+                val resolvedId = when {
+                    channelId != null -> channelId
+                    handle != null -> null
+                    else -> {
+                        val searchUrl = "https://www.googleapis.com/youtube/v3/search" +
+                            "?part=snippet&type=channel&maxResults=1&q=${enc(input)}&key=${enc(apiKey)}"
+                        val items = JSONObject(httpGet(searchUrl)).optJSONArray("items")
+                        if (items == null || items.length() == 0) throw Exception("Channel not found")
+                        items.getJSONObject(0).optJSONObject("id")?.optString("channelId")
+                            ?.ifBlank { null } ?: throw Exception("Channel not found")
+                    }
+                }
+                val lookup = if (resolvedId != null) "id=${enc(resolvedId)}"
+                    else "forHandle=${enc(handle!!)}"
+                val url = "https://www.googleapis.com/youtube/v3/channels" +
+                    "?part=snippet,contentDetails&$lookup&key=${enc(apiKey)}"
+                val items = JSONObject(httpGet(url)).optJSONArray("items")
+                if (items == null || items.length() == 0) throw Exception("Channel not found")
+                val item = items.getJSONObject(0)
+                val snippet = item.optJSONObject("snippet")
+                val newChannel = ChannelDef(
+                    name = snippet?.optString("title")?.ifBlank { null } ?: input,
+                    handle = snippet?.optString("customUrl")?.ifBlank { null } ?: (handle ?: ""),
+                    id = item.optString("id"),
+                    uploadsPlaylist = item.getJSONObject("contentDetails")
+                        .getJSONObject("relatedPlaylists").optString("uploads")
+                )
+                runOnUiThread {
+                    if (channels.any { it.id == newChannel.id && it.id.isNotBlank() }) {
+                        settingsMessage = "${newChannel.name} is already selected."
+                    } else {
+                        channels.add(newChannel)
+                        saveChannels()
+                        selectedChannel = -1
+                        searchResults = null
+                        settingsMessage = "Added ${newChannel.name}. Videos will now come from selected channels only."
+                        fetchVideos()
+                    }
+                    showSettings()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    settingsMessage = "Could not add channel: ${e.message ?: "check the handle/link"}"
+                    showSettings()
+                }
+            }
+        }
     }
 
     private fun enrichAndFilter(candidates: List<Video>, apiKey: String): List<Video> {
@@ -239,7 +428,7 @@ class MainActivity : AppCompatActivity() {
             showHome()
             return
         }
-        status = "Searching the 6 channels for “$q”…"
+        status = "Searching selected channels for “$q”…"
         showHome()
         thread {
             try {
@@ -283,14 +472,14 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     searchResults = merged.distinctBy { it.id }
                     status = if (searchResults.isNullOrEmpty()) {
-                        "No long videos found for “$q” in the 6 channels."
+                        "No long videos found for “$q” in the selected channels."
                     } else ""
-                    if (!showingPlayer) showHome()
+                    if (!showingPlayer && !showingSettings) showHome()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     status = "Search failed: ${e.message ?: "network error"}"
-                    if (!showingPlayer) showHome()
+                    if (!showingPlayer && !showingSettings) showHome()
                 }
             }
         }
@@ -411,6 +600,8 @@ class MainActivity : AppCompatActivity() {
     private fun showHome() {
         showingPlayer = false
         showingChannels = false
+        showingSettings = false
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         currentVideo = null
         val portrait = isPortrait()
         val root = LinearLayout(this).apply {
@@ -452,11 +643,12 @@ class MainActivity : AppCompatActivity() {
             searchResults = null
             fetchVideos()
         })
+        rail.addView(railButton("⚙   Settings") { showSettings() })
         rail.addView(label("Subscriptions", 16f, "#AAAAAA", true).apply {
             setPadding(dp(18), dp(22), 0, dp(8))
         })
         channels.forEachIndexed { index, channel ->
-            rail.addView(railButton("${channel.name.first()}   ${channel.name}", selectedChannel == index) {
+            rail.addView(railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
                 selectedChannel = index
                 showHome()
             })
@@ -498,6 +690,16 @@ class MainActivity : AppCompatActivity() {
                 focusable(this, "#272727", "#3D3D3D", 23)
                 setOnClickListener { showChannels() }
             })
+            topBar.addView(Button(this).apply {
+                text = "⚙"
+                textSize = 22f
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(dp(52), dp(46)).apply {
+                    setMargins(dp(8), 0, 0, 0)
+                }
+                focusable(this, "#272727", "#3D3D3D", 23)
+                setOnClickListener { showSettings() }
+            })
             main.addView(topBar)
         }
 
@@ -537,10 +739,13 @@ class MainActivity : AppCompatActivity() {
             focusable(this, "#222222", "#3D3D3D", 26)
             setOnClickListener { searchVideos(searchField.text.toString()) }
         })
-        searchRow.addView(label("K", 20f, "#FFFFFF", true).apply {
-            gravity = Gravity.CENTER
-            background = rounded("#7B1FA2", 26)
+        searchRow.addView(Button(this).apply {
+            text = "⚙"
+            textSize = 24f
+            setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+            focusable(this, "#272727", "#3D3D3D", 26)
+            setOnClickListener { showSettings() }
         })
         main.addView(searchRow)
 
@@ -571,10 +776,32 @@ class MainActivity : AppCompatActivity() {
             }
             grid.addView(row)
         }
-        main.addView(ScrollView(this).apply {
+        if (searchResults == null && channels.any { it.hasMore }) {
+            grid.addView(Button(this).apply {
+                text = if (loadingMore) "Loading more…" else "Load more videos"
+                textSize = 18f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(dp(320), dp(56)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setMargins(0, dp(16), 0, dp(24))
+                }
+                focusable(this, "#272727", "#3D3D3D", 28)
+                setOnClickListener { loadMoreVideos() }
+            })
+        }
+        val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             addView(grid)
-        })
+        }
+        homeScroll = scroll
+        scroll.viewTreeObserver.addOnScrollChangedListener {
+            val child = scroll.getChildAt(0)
+            if (child != null && scroll.scrollY + scroll.height >= child.height - dp(600)) {
+                loadMoreVideos()
+            }
+        }
+        main.addView(scroll)
         root.addView(main)
         setContentView(root)
 
@@ -593,6 +820,136 @@ class MainActivity : AppCompatActivity() {
         return null
     }
 
+    private fun showSettings() {
+        showingSettings = true
+        showingChannels = false
+        showingPlayer = false
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0F0F0F"))
+            setPadding(dp(28), dp(24), dp(28), dp(24))
+        }
+        column.addView(label("⚙  Settings", 32f, "#FFFFFF", true))
+        column.addView(label(
+            "Videos and search come only from selected channels below. Add a channel by @handle, YouTube channel link, channel ID, or channel name.",
+            16f, "#AAAAAA"
+        ).apply { setPadding(0, dp(10), 0, dp(18)) })
+        if (settingsMessage.isNotBlank()) {
+            column.addView(label(settingsMessage, 16f, "#FFFFFF").apply {
+                setPadding(0, 0, 0, dp(14))
+            })
+        }
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val input = EditText(this).apply {
+            hint = "@handle, channel link, or name"
+            textSize = 18f
+            isSingleLine = true
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#AAAAAA"))
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
+            background = rounded("#121212", 28, "#303030")
+            isFocusable = true
+            isFocusableInTouchMode = true
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    addChannelFromInput(text.toString())
+                    true
+                } else false
+            }
+        }
+        inputRow.addView(input)
+        inputRow.addView(Button(this).apply {
+            text = "Add channel"
+            textSize = 17f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(dp(170), dp(56)).apply {
+                setMargins(dp(10), 0, 0, 0)
+            }
+            focusable(this, "#272727", "#3D3D3D", 28)
+            setOnClickListener { addChannelFromInput(input.text.toString()) }
+        })
+        column.addView(inputRow)
+        column.addView(label("Selected channels (${channels.size})", 22f, "#FFFFFF", true).apply {
+            setPadding(0, dp(26), 0, dp(10))
+        })
+        if (channels.isEmpty()) {
+            column.addView(label("No channels selected.", 17f, "#AAAAAA"))
+        }
+        channels.toList().forEach { channel ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(8), dp(8), dp(8))
+                background = rounded("#1A1A1A", 14)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, dp(5), 0, dp(5)) }
+            }
+            row.addView(label(
+                "${channel.name}\n${channel.handle}", 17f, "#FFFFFF", true
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(Button(this).apply {
+                text = "Remove"
+                textSize = 16f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(dp(130), dp(50))
+                focusable(this, "#3D1F1F", "#5A2A2A", 25)
+                setOnClickListener {
+                    channels.remove(channel)
+                    saveChannels()
+                    selectedChannel = -1
+                    searchResults = null
+                    videos = videos.filter { it.channelId != channel.id }
+                    settingsMessage = "Removed ${channel.name}."
+                    fetchVideos()
+                    showSettings()
+                }
+            })
+            column.addView(row)
+        }
+        column.addView(Button(this).apply {
+            text = "Reset to default 6 channels"
+            textSize = 17f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(dp(360), dp(56)).apply {
+                setMargins(0, dp(22), 0, dp(10))
+            }
+            focusable(this, "#272727", "#3D3D3D", 28)
+            setOnClickListener {
+                channels = defaultChannels()
+                saveChannels()
+                selectedChannel = -1
+                searchResults = null
+                settingsMessage = "Default channels restored."
+                fetchVideos()
+                showSettings()
+            }
+        })
+        column.addView(Button(this).apply {
+            text = "Done"
+            textSize = 17f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(dp(180), dp(56))
+            focusable(this, "#272727", "#3D3D3D", 28)
+            setOnClickListener { showHome() }
+        })
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#0F0F0F"))
+            addView(column)
+        })
+    }
+
     private fun showChannels() {
         showingChannels = true
         showingPlayer = false
@@ -609,7 +966,7 @@ class MainActivity : AppCompatActivity() {
             showHome()
         })
         channels.forEachIndexed { index, channel ->
-            column.addView(railButton("${channel.name.first()}   ${channel.name}", selectedChannel == index) {
+            column.addView(railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
                 selectedChannel = index
                 showHome()
             })
@@ -628,6 +985,7 @@ class MainActivity : AppCompatActivity() {
                 setMargins(dp(8), dp(10), dp(8), dp(10))
             }
             isClickable = true
+            tag = video.id
             focusable(this, "#0F0F0F", "#272727", 14)
             setOnClickListener { showPlayer(video) }
         }
@@ -653,7 +1011,46 @@ class MainActivity : AppCompatActivity() {
     private fun showPlayer(video: Video) {
         showingPlayer = true
         showingChannels = false
+        showingSettings = false
         currentVideo = video
+        if (isTelevision()) {
+            // TV playback is always fullscreen, with no Up next section.
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            val webView = WebView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setBackgroundColor(Color.BLACK)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                webChromeClient = WebChromeClient()
+                webViewClient = WebViewClient()
+                val html = """
+                    <!doctype html><html><head>
+                    <meta name="viewport" content="width=device-width, initial-scale=1">
+                    <style>html,body{margin:0;background:#000;height:100%}iframe{border:0;width:100%;height:100%}</style>
+                    </head><body>
+                    <iframe src="https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&playsinline=1"
+                      allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+                    </body></html>
+                """.trimIndent()
+                loadDataWithBaseURL("https://www.youtube-nocookie.com", html, "text/html", "UTF-8", null)
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
+            playerWebView = webView
+            setContentView(FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(webView)
+            })
+            webView.requestFocus()
+            return
+        }
         val portrait = isPortrait()
         val root = LinearLayout(this).apply {
             orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -666,7 +1063,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = if (portrait) {
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             } else {
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2.2f)
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
         }
         val webView = WebView(this).apply {
@@ -713,69 +1110,8 @@ class MainActivity : AppCompatActivity() {
         })
         root.addView(left)
 
-        // Up next, only from the same six channels.
-        val right = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = if (portrait) {
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                    setMargins(0, dp(20), 0, 0)
-                }
-            } else {
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    setMargins(dp(28), 0, 0, 0)
-                }
-            }
-        }
-        right.addView(label("Up next", 20f, "#FFFFFF", true).apply {
-            setPadding(0, 0, 0, dp(12))
-        })
-        val related = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        videos.filter { it.id != video.id }.take(20).forEach { next ->
-            related.addView(relatedRow(next))
-        }
-        right.addView(ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            addView(related)
-        })
-        root.addView(right)
         setContentView(root)
         webView.requestFocus()
-    }
-
-    private fun relatedRow(video: Video): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(0, dp(4), 0, dp(4)) }
-            isClickable = true
-            focusable(this, "#0F0F0F", "#272727", 12)
-            setOnClickListener {
-                playerWebView?.destroy()
-                showPlayer(video)
-            }
-        }
-        val thumb = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundColor(Color.parseColor("#272727"))
-            layoutParams = LinearLayout.LayoutParams(dp(168), dp(94))
-        }
-        loadImage(thumb, video.thumbnail)
-        row.addView(thumb)
-        val texts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        texts.addView(label(video.title, 15f, "#FFFFFF", true).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        })
-        texts.addView(label(video.channel, 13f, "#AAAAAA"))
-        row.addView(texts)
-        return row
     }
 
     private fun openInYouTube(video: Video) {
@@ -798,6 +1134,12 @@ class MainActivity : AppCompatActivity() {
             val seconds = match.groupValues[3].toIntOrNull() ?: 0
             return hours * 3600 + minutes * 60 + seconds
         }
+
+        fun extractHandle(input: String): String? =
+            Regex("""@[A-Za-z0-9._-]+""").find(input)?.value
+
+        fun extractChannelId(input: String): String? =
+            Regex("""UC[A-Za-z0-9_-]{20,}""").find(input)?.value
 
         /** Shorts can be up to 3 minutes, so only longer videos are allowed. */
         fun isNonShort(durationSeconds: Int, title: String): Boolean =
