@@ -466,7 +466,12 @@ class MainActivity : AppCompatActivity() {
         // Main column.
         val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            // In portrait the root is vertical, so main must be full-width (not width 0).
+            layoutParams = if (portrait) {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            } else {
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            }
             setPadding(dp(12), dp(16), dp(16), dp(16))
         }
 
