@@ -281,6 +281,7 @@ class MainActivity : AppCompatActivity() {
         playerMoreButtons.forEachIndexed { i, b ->
             b.isSelected = playerMorePanel?.visibility == View.VISIBLE && i == playerMoreIndex
             b.background = rounded(if (b.isSelected) "#FF0000" else "#1A1A1A", 10)
+            b.contentDescription = (if (b.isSelected) "SELECTED " else "") + b.text
         }
     }
     private fun showPlayerControls() {
