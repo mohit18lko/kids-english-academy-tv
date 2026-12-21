@@ -472,7 +472,7 @@ class MainActivity : AppCompatActivity() {
                     loadMoreButton?.visibility =
                         if (channels.any { it.hasMore }) View.VISIBLE else View.GONE
                     // Append only; do not rebuild the whole screen.
-                    if (!showingPlayer && !showingSettings && selectedChannel == -1) {
+                    if (!showingPlayer && !showingSettings && selectedChannel == -1, "Home") {
                         videoAdapter?.append(added)
                     } else if (!showingPlayer && !showingSettings) {
                         videoAdapter?.submit(visibleVideos())
@@ -699,10 +699,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun railButton(text: String, selected: Boolean = false, action: () -> Unit): Button =
+    private fun railButton(text: String, selected: Boolean = false, desc: String = text, action: () -> Unit): Button =
         Button(this).apply {
             this.text = text
-            contentDescription = text
+            contentDescription = desc
             textSize = 18f
             isAllCaps = false
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -804,17 +804,17 @@ class MainActivity : AppCompatActivity() {
         rail.addView(logoRow)
         val railButtons = mutableListOf<Button>()
         fun addRail(button: Button) { railButtons += button; rail.addView(button) }
-        addRail(railButton(if (compactRail) "⌂" else "⌂   Home", selectedChannel == -1) {
+        addRail(railButton(if (compactRail) "⌂" else "⌂   Home", selectedChannel == -1, "Home") {
             selectedChannel = -1
             query = ""
             searchResults = null
             status = ""
             showHome()
         })
-        addRail(railButton(if (compactRail) "▦" else "▦   Channels") {
+        addRail(railButton(if (compactRail) "▦" else "▦   Channels", desc = "Channels") {
             showChannels()
         })
-        addRail(railButton(if (compactRail) "⚙" else "⚙   Settings") { showSettings() })
+        addRail(railButton(if (compactRail) "⚙" else "⚙   Settings", desc = "Settings") { showSettings() })
         homeRailButtons = railButtons
         if (!portrait) root.addView(rail)
 
