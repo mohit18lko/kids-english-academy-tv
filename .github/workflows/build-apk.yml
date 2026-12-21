@@ -49,6 +49,58 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Write navigation audit script
+        run: |
+          cat > /tmp/audit.py <<'PYEOF'
+          import subprocess, sys, time, xml.etree.ElementTree as ET
+          def key(code, wait=1.2):
+              subprocess.run(['adb','shell','input','keyevent',str(code)],check=True)
+              time.sleep(wait)
+          def focused():
+              subprocess.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True)
+              xml=subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']).decode('utf-8','ignore')
+              root=ET.fromstring(xml)
+              for n in root.iter('node'):
+                  if n.get('focused')=='true':
+                      return (n.get('text') or '')+' '+(n.get('content-desc') or '')
+              return ''
+          def expect(label, needle):
+              f=focused(); print('AUDIT',label,'focused=',repr(f))
+              assert needle.lower() in f.lower(), f'{label}: expected {needle!r} in focused {f!r}'
+          # Home rail: Left from grid, Down through menu, Up back
+          key(21,2); expect('home-left','Home')
+          key(20); expect('rail-down','Channels')
+          key(20); expect('rail-down2','Settings')
+          key(19); expect('rail-up','Channels')
+          key(23,2); expect('channels-screen','All channels')
+          key(20); expect('channel-down','Alphablocks')
+          key(23,3)  # select Alphablocks -> home filtered
+          key(21,2); expect('back-to-rail','Home')
+          key(20); key(20); expect('rail-settings','Settings')
+          key(23,2); expect('settings-first','Remove')
+          for i in range(7): key(20,0.7)
+          expect('settings-remove-all','Remove all channels')
+          key(20); expect('settings-reset','Reset')
+          key(20); expect('settings-done','Done')
+          key(19); expect('settings-up','Reset')
+          key(4,2)  # back home
+          key(22,2) # right into grid/search area
+          key(20,1) # down to grid if on search
+          # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
+          subprocess.run(['adb','shell','input','tap','1500','500'],check=True); time.sleep(12)
+          key(20,2); expect('player-controls','Pause')
+          key(22); expect('player-right','+10s')
+          key(22); expect('player-more','More videos')
+          key(23,2)
+          f=focused(); print('AUDIT more-panel focused=',repr(f)); assert f.strip(), 'more panel no focus'
+          key(20); f2=focused(); print('AUDIT more-panel-down focused=',repr(f2)); assert f2.strip() and f2!=f, 'more panel down did not move'
+          key(4,2); expect('more-back-controls','Pause')
+          key(4,1)  # hide controls
+          key(22,2) # seek +10 with controls hidden
+          key(4,3)  # exit to home
+          print('AUDIT ALL NAVIGATION CHECKS PASSED')
+          PYEOF
+
       - name: Emulator smoke test portrait not black
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -68,55 +120,6 @@ jobs:
             adb shell settings put system accelerometer_rotation 0
             adb shell settings put system user_rotation 1
             sleep 10
-            cat > /tmp/audit.py <<'PYEOF'
-            import subprocess, sys, time, xml.etree.ElementTree as ET
-            def key(code, wait=1.2):
-                subprocess.run(['adb','shell','input','keyevent',str(code)],check=True)
-                time.sleep(wait)
-            def focused():
-                subprocess.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True)
-                xml=subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']).decode('utf-8','ignore')
-                root=ET.fromstring(xml)
-                for n in root.iter('node'):
-                    if n.get('focused')=='true':
-                        return (n.get('text') or '')+' '+(n.get('content-desc') or '')
-                return ''
-            def expect(label, needle):
-                f=focused(); print('AUDIT',label,'focused=',repr(f))
-                assert needle.lower() in f.lower(), f'{label}: expected {needle!r} in focused {f!r}'
-            # Home rail: Left from grid, Down through menu, Up back
-            key(21,2); expect('home-left','Home')
-            key(20); expect('rail-down','Channels')
-            key(20); expect('rail-down2','Settings')
-            key(19); expect('rail-up','Channels')
-            key(23,2); expect('channels-screen','All channels')
-            key(20); expect('channel-down','Alphablocks')
-            key(23,3)  # select Alphablocks -> home filtered
-            key(21,2); expect('back-to-rail','Home')
-            key(20); key(20); expect('rail-settings','Settings')
-            key(23,2); expect('settings-first','Remove')
-            for i in range(7): key(20,0.7)
-            expect('settings-remove-all','Remove all channels')
-            key(20); expect('settings-reset','Reset')
-            key(20); expect('settings-done','Done')
-            key(19); expect('settings-up','Reset')
-            key(4,2)  # back home
-            key(22,2) # right into grid/search area
-            key(20,1) # down to grid if on search
-            # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
-            subprocess.run(['adb','shell','input','tap','1500','500'],check=True); time.sleep(12)
-            key(20,2); expect('player-controls','Pause')
-            key(22); expect('player-right','+10s')
-            key(22); expect('player-more','More videos')
-            key(23,2)
-            f=focused(); print('AUDIT more-panel focused=',repr(f)); assert f.strip(), 'more panel no focus'
-            key(20); f2=focused(); print('AUDIT more-panel-down focused=',repr(f2)); assert f2.strip() and f2!=f, 'more panel down did not move'
-            key(4,2); expect('more-back-controls','Pause')
-            key(4,1)  # hide controls
-            key(22,2) # seek +10 with controls hidden
-            key(4,3)  # exit to home
-            print('AUDIT ALL NAVIGATION CHECKS PASSED')
-            PYEOF
             python3 /tmp/audit.py
             adb exec-out screencap -p > /tmp/final.png
             python3 -c "from PIL import Image; im=Image.open('/tmp/final.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('final non-black',ratio); assert ratio>0.03"
