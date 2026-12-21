@@ -221,14 +221,16 @@ class MainActivity : AppCompatActivity() {
                 val idx = playerMoreIndex
                 val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) idx + 1 else idx - 1
                 playerMoreIndex = next.coerceIn(0, playerMoreButtons.lastIndex)
-                playerMoreButtons.getOrNull(playerMoreIndex)?.requestFocus()
+                playerWebView?.clearFocus()
+                playerMoreButtons.getOrNull(playerMoreIndex)?.post { playerMoreButtons.getOrNull(playerMoreIndex)?.requestFocus() }
                 return true
             }
             if (!moreOpen && controlsOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
                 val idx = playerControlIndex
                 val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) idx + 1 else idx - 1
                 playerControlIndex = next.coerceIn(0, playerControlButtons.lastIndex)
-                playerControlButtons.getOrNull(playerControlIndex)?.requestFocus()
+                playerWebView?.clearFocus()
+                playerControlButtons.getOrNull(playerControlIndex)?.post { playerControlButtons.getOrNull(playerControlIndex)?.requestFocus() }
                 return true
             }
             if (!moreOpen && !controlsOpen) {
@@ -266,9 +268,10 @@ class MainActivity : AppCompatActivity() {
         playerControlIndex = 2
         playerControls?.visibility = View.VISIBLE
         playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
-        playerControls?.post {
+        playerWebView?.clearFocus()
+        playerControls?.postDelayed({
             (playerControls?.getChildAt(2) as? View)?.requestFocus()
-        }
+        }, 200)
     }
 
     private fun hidePlayerControls() {
