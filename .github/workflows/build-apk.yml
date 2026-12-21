@@ -70,6 +70,18 @@ jobs:
             sleep 8
             adb exec-out screencap -p > /tmp/landscape.png
             python3 -c "from PIL import Image; im=Image.open('/tmp/landscape.png').convert('RGB'); print('landscape screenshot',im.size); assert im.width>im.height; px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('landscape non-black ratio',ratio); assert ratio>0.03, 'landscape black screen'"
+            adb shell input keyevent 21
+            sleep 2
+            adb shell input keyevent 20
+            sleep 1
+            adb shell input keyevent 20
+            sleep 1
+            adb shell input keyevent 19
+            sleep 1
+            adb shell input keyevent 22
+            sleep 2
+            adb exec-out screencap -p > /tmp/home-remote.png
+            python3 -c "from PIL import Image; im=Image.open('/tmp/home-remote.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('home remote screenshot',im.size,'non-black ratio',ratio); assert ratio>0.03"
             adb shell input tap 900 500
             sleep 12
             adb exec-out screencap -p > /tmp/player.png
@@ -106,7 +118,7 @@ jobs:
       - name: Publish direct APK download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.2
-          name: Kids English Academy TV v3.2
+          tag_name: v3.3
+          name: Kids English Academy TV v3.3
           body: Download kids-english-academy-tv.apk and install it on the Sony Bravia TV.
           files: kids-english-academy-tv.apk
