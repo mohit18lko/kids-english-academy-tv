@@ -1336,7 +1336,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 18f
                 isAllCaps = false
                 setTextColor(Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams(dp(132), dp(60)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(108), dp(60)).apply {
                     setMargins(dp(6), dp(6), dp(6), dp(6))
                 }
                 focusable(this, "#272727", "#FF0000", 12)
