@@ -286,8 +286,8 @@ class MainActivity : AppCompatActivity() {
     }
     private fun showPlayerControls() {
         playerControlIndex = 2
-        refreshPlayerSelection()
         playerControls?.visibility = View.VISIBLE
+        refreshPlayerSelection()
         playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
         playerWebView?.clearFocus()
         playerControls?.postDelayed({
