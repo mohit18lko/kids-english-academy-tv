@@ -13,8 +13,8 @@ android {
         applicationId 'com.kids.englishacademytv'
         minSdk 21
         targetSdk 33
-        versionCode 8
-        versionName '3.2'
+        versionCode 9
+        versionName '3.3'
         buildConfigField 'String', 'YOUTUBE_API_KEY', "\"${youtubeApiKey}\""
     }
 
