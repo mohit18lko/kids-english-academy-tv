@@ -689,7 +689,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun focusable(view: View, normal: String, focused: String, radius: Int = 12) {
         view.isFocusable = true
-                isFocusableInTouchMode = true
         view.isFocusableInTouchMode = true
         view.background = rounded(normal, radius)
         view.setOnFocusChangeListener { v, hasFocus ->
