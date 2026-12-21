@@ -98,6 +98,10 @@ class MainActivity : AppCompatActivity() {
     private var playerWebView: WebView? = null
     private var playerFeedback: TextView? = null
     private var playerPlaying = true
+    private var playerControls: LinearLayout? = null
+    private var playerMorePanel: ScrollView? = null
+    private var playerRoot: FrameLayout? = null
+    private var playerPlayButton: Button? = null
     private var showingPlayer = false
     private val imageCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -190,6 +194,11 @@ class MainActivity : AppCompatActivity() {
         } else if (showingChannels) {
             showingChannels = false
             showHome()
+        } else if (showingPlayer && playerMorePanel?.visibility == View.VISIBLE) {
+            playerMorePanel?.visibility = View.GONE
+            showPlayerControls()
+        } else if (showingPlayer && playerControls?.visibility == View.VISIBLE) {
+            hidePlayerControls()
         } else if (showingPlayer) {
             playerWebView?.destroy()
             playerWebView = null
@@ -202,34 +211,50 @@ class MainActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (showingPlayer && event.action == KeyEvent.ACTION_DOWN) {
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                    seekPlayer(-10); return true
-                }
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                    seekPlayer(10); return true
-                }
-                KeyEvent.KEYCODE_DPAD_UP -> { seekPlayer(30); return true }
-                KeyEvent.KEYCODE_DPAD_DOWN -> { seekPlayer(-30); return true }
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
-                KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                    togglePlayer(); return true
-                }
-                KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                    playerPlaying = true
-                    playerWebView?.evaluateJavascript("nativePlay()", null)
-                    showPlayerFeedback("▶ Play")
-                    return true
-                }
-                KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                    playerPlaying = false
-                    playerWebView?.evaluateJavascript("nativePause()", null)
-                    showPlayerFeedback("⏸ Pause")
-                    return true
+            val moreOpen = playerMorePanel?.visibility == View.VISIBLE
+            val controlsOpen = playerControls?.visibility == View.VISIBLE
+            if (!moreOpen && !controlsOpen) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                        seekPlayer(-10); return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                        seekPlayer(10); return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        showPlayerControls(); return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                        togglePlayer(); showPlayerControls(); return true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                        playerPlaying = true
+                        playerWebView?.evaluateJavascript("nativePlay()", null)
+                        showPlayerFeedback("▶ Play"); return true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        playerPlaying = false
+                        playerWebView?.evaluateJavascript("nativePause()", null)
+                        showPlayerFeedback("⏸ Pause"); return true
+                    }
                 }
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun showPlayerControls() {
+        playerControls?.visibility = View.VISIBLE
+        playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
+        playerControls?.post {
+            (playerControls?.getChildAt(2) as? View)?.requestFocus()
+        }
+    }
+
+    private fun hidePlayerControls() {
+        playerControls?.visibility = View.GONE
+        playerRoot?.requestFocus()
     }
 
     private fun seekPlayer(seconds: Int) {
@@ -677,6 +702,7 @@ class MainActivity : AppCompatActivity() {
     private fun railButton(text: String, selected: Boolean = false, action: () -> Unit): Button =
         Button(this).apply {
             this.text = text
+            contentDescription = text
             textSize = 18f
             isAllCaps = false
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -786,26 +812,9 @@ class MainActivity : AppCompatActivity() {
             showHome()
         })
         addRail(railButton(if (compactRail) "▦" else "▦   Channels") {
-            selectedChannel = 0
-            showHome()
-        })
-        addRail(railButton(if (compactRail) "↻" else "↻   Refresh") {
-            query = ""
-            searchResults = null
-            fetchVideos()
+            showChannels()
         })
         addRail(railButton(if (compactRail) "⚙" else "⚙   Settings") { showSettings() })
-        if (!compactRail) {
-            rail.addView(label("Subscriptions", 16f, "#AAAAAA", true).apply {
-                setPadding(dp(18), dp(22), 0, dp(8))
-            })
-            channels.forEachIndexed { index, channel ->
-                addRail(railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
-                    selectedChannel = index
-                    showHome()
-                })
-            }
-        }
         homeRailButtons = railButtons
         if (!portrait) root.addView(rail)
 
@@ -962,13 +971,15 @@ class MainActivity : AppCompatActivity() {
         // Explicit D-pad chain so focus never gets trapped in Subscriptions.
         homeRailButtons.forEach { it.id = View.generateViewId() }
         searchField.id = View.generateViewId()
+        recycler.id = View.generateViewId()
         homeRailButtons.forEachIndexed { index, button ->
             button.nextFocusUpId = homeRailButtons.getOrNull(index - 1)?.id ?: button.id
             button.nextFocusDownId = homeRailButtons.getOrNull(index + 1)?.id ?: button.id
-            button.nextFocusRightId = searchField.id
+            button.nextFocusRightId = recycler.id
             button.nextFocusLeftId = button.id
         }
         searchField.nextFocusLeftId = homeRailButtons.firstOrNull()?.id ?: searchField.id
+        searchField.nextFocusDownId = recycler.id
         setContentView(root)
         if (isTelevision()) {
             recycler.post { recycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
@@ -1207,8 +1218,24 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
             addView(column)
         })
-        // Start focus on first Remove button so remote can remove channels immediately.
-        column.post { findFirstFocusable(column)?.requestFocus() }
+        // Explicit Up/Down chain through every Settings control.
+        val settingsControls = mutableListOf<View>()
+        fun collect(view: View) {
+            if (view.isFocusable && view is Button) settingsControls += view
+            if (view is ViewGroup) for (i in 0 until view.childCount) collect(view.getChildAt(i))
+        }
+        collect(column)
+        settingsControls.forEach { it.id = View.generateViewId() }
+        settingsControls.forEachIndexed { index, control ->
+            control.nextFocusUpId = settingsControls.getOrNull(index - 1)?.id ?: control.id
+            control.nextFocusDownId = settingsControls.getOrNull(index + 1)?.id ?: control.id
+            control.nextFocusLeftId = control.id
+            control.nextFocusRightId = control.id
+        }
+        column.post {
+            (settingsControls.firstOrNull { (it as? Button)?.text == "Remove" }
+                ?: settingsControls.lastOrNull())?.requestFocus()
+        }
     }
 
     private fun showChannels() {
@@ -1222,20 +1249,27 @@ class MainActivity : AppCompatActivity() {
         column.addView(label("Channels", 30f, "#FFFFFF", true).apply {
             setPadding(0, 0, 0, dp(16))
         })
-        column.addView(railButton("⌂   All channels", selectedChannel == -1) {
+        val channelButtons = mutableListOf<Button>()
+        channelButtons += railButton("⌂   All channels", selectedChannel == -1) {
             selectedChannel = -1
             showHome()
-        })
+        }
         channels.forEachIndexed { index, channel ->
-            column.addView(railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
+            channelButtons += railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
                 selectedChannel = index
                 showHome()
-            })
+            }
+        }
+        channelButtons.forEach { it.id = View.generateViewId(); column.addView(it) }
+        channelButtons.forEachIndexed { index, button ->
+            button.nextFocusUpId = channelButtons.getOrNull(index - 1)?.id ?: button.id
+            button.nextFocusDownId = channelButtons.getOrNull(index + 1)?.id ?: button.id
         }
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
             addView(column)
         })
+        column.post { channelButtons.firstOrNull()?.requestFocus() }
     }
 
     private fun showPlayer(video: Video) {
@@ -1284,7 +1318,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             playerFeedback = feedback
-            val hint = label("◀ ▶  ±10s      ▲ ▼  ±30s      OK  Play/Pause      Back  Exit", 17f, "#FFFFFF").apply {
+            val hint = label("◀ ▶  ±10s      ▲ ▼  Controls / More videos      OK  Play/Pause", 17f, "#FFFFFF").apply {
                 gravity = android.view.Gravity.CENTER
                 setBackgroundColor(Color.parseColor("#99000000"))
                 setPadding(dp(20), dp(10), dp(20), dp(10))
@@ -1294,16 +1328,106 @@ class MainActivity : AppCompatActivity() {
                     android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
                 ).apply { bottomMargin = dp(24) }
             }
+            fun controlButton(text: String, action: () -> Unit) = Button(this).apply {
+                this.text = text
+                contentDescription = text
+                textSize = 18f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(dp(170), dp(60)).apply {
+                    setMargins(dp(6), dp(6), dp(6), dp(6))
+                }
+                focusable(this, "#272727", "#FF0000", 12)
+                setOnClickListener { action() }
+            }
+            val morePanel = ScrollView(this).apply {
+                visibility = View.GONE
+                setBackgroundColor(Color.parseColor("#E60F0F0F"))
+                layoutParams = FrameLayout.LayoutParams(dp(460), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
+            }
+            val moreColumn = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(20), dp(20), dp(20))
+            }
+            moreColumn.addView(label("More videos", 26f, "#FFFFFF", true).apply {
+                setPadding(dp(8), 0, 0, dp(14))
+            })
+            val moreButtons = mutableListOf<Button>()
+            visibleVideos().filter { it.id != video.id }.take(30).forEach { item ->
+                val b = Button(this).apply {
+                    text = "${item.title}\n${item.channel}"
+                    textSize = 16f
+                    isAllCaps = false
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setTextColor(Color.WHITE)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(84)).apply {
+                        setMargins(0, dp(4), 0, dp(4))
+                    }
+                    focusable(this, "#1A1A1A", "#3D3D3D", 10)
+                    setOnClickListener { showPlayer(item) }
+                }
+                moreButtons += b
+                moreColumn.addView(b)
+            }
+            moreButtons.forEach { it.id = View.generateViewId() }
+            moreButtons.forEachIndexed { index, button ->
+                button.nextFocusUpId = moreButtons.getOrNull(index - 1)?.id ?: button.id
+                button.nextFocusDownId = moreButtons.getOrNull(index + 1)?.id ?: button.id
+                button.nextFocusLeftId = button.id
+                button.nextFocusRightId = button.id
+            }
+            morePanel.addView(moreColumn)
+            playerMorePanel = morePanel
+
+            val controls = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                visibility = View.GONE
+                setBackgroundColor(Color.parseColor("#CC000000"))
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                ).apply { bottomMargin = dp(28) }
+            }
+            val playButton = controlButton("⏸ Pause") {
+                togglePlayer()
+                text = if (playerPlaying) "⏸ Pause" else "▶ Play"
+            }
+            playerPlayButton = playButton
+            val controlButtons = listOf(
+                controlButton("⌂ Home") {
+                    playerWebView?.destroy(); playerWebView = null
+                    showingPlayer = false; showHome()
+                },
+                controlButton("⏪ -10s") { seekPlayer(-10) },
+                playButton,
+                controlButton("+10s ⏩") { seekPlayer(10) },
+                controlButton("More videos") {
+                    controls.visibility = View.GONE
+                    morePanel.visibility = View.VISIBLE
+                    morePanel.post { moreButtons.firstOrNull()?.requestFocus() }
+                }
+            )
+            controlButtons.forEach { it.id = View.generateViewId(); controls.addView(it) }
+            controlButtons.forEachIndexed { index, button ->
+                button.nextFocusLeftId = controlButtons.getOrNull(index - 1)?.id ?: button.id
+                button.nextFocusRightId = controlButtons.getOrNull(index + 1)?.id ?: button.id
+                button.nextFocusUpId = button.id
+                button.nextFocusDownId = button.id
+            }
+            playerControls = controls
             val rootFrame = FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
                 isFocusable = true
                 isFocusableInTouchMode = true
-                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 addView(webView)
                 addView(feedback)
                 addView(hint)
-                setOnClickListener { togglePlayer() }
+                addView(controls)
+                addView(morePanel)
             }
+            playerRoot = rootFrame
             setContentView(rootFrame)
             rootFrame.requestFocus()
             return
