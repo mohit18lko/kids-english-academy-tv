@@ -21,6 +21,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebChromeClient
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -92,6 +93,8 @@ class MainActivity : AppCompatActivity() {
     private var query = ""
     private var status = "Loading videos…"
     private var playerWebView: WebView? = null
+    private var playerFeedback: TextView? = null
+    private var playerPlaying = true
     private var showingPlayer = false
     private val imageCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -187,6 +190,111 @@ class MainActivity : AppCompatActivity() {
             super.onBackPressed()
         }
     }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (showingPlayer && event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    seekPlayer(-10); return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    seekPlayer(10); return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> { seekPlayer(30); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { seekPlayer(-30); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    togglePlayer(); return true
+                }
+                KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                    playerPlaying = true
+                    playerWebView?.evaluateJavascript("nativePlay()", null)
+                    showPlayerFeedback("▶ Play")
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    playerPlaying = false
+                    playerWebView?.evaluateJavascript("nativePause()", null)
+                    showPlayerFeedback("⏸ Pause")
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun seekPlayer(seconds: Int) {
+        playerWebView?.evaluateJavascript("nativeSeek($seconds)", null)
+        showPlayerFeedback(if (seconds > 0) "⏩ +${seconds}s" else "⏪ ${seconds}s")
+    }
+
+    private fun togglePlayer() {
+        playerPlaying = !playerPlaying
+        playerWebView?.evaluateJavascript("nativeToggle()", null)
+        showPlayerFeedback(if (playerPlaying) "▶ Play" else "⏸ Pause")
+    }
+
+    private fun showPlayerFeedback(text: String) {
+        val feedback = playerFeedback ?: return
+        feedback.text = text
+        feedback.visibility = View.VISIBLE
+        feedback.animate().cancel()
+        feedback.alpha = 1f
+        feedback.animate().alpha(0f).setStartDelay(900).setDuration(500)
+            .withEndAction { feedback.visibility = View.INVISIBLE }.start()
+    }
+
+    inner class PlayerBridge {
+        @JavascriptInterface
+        fun onEnded() {
+            runOnUiThread {
+                if (showingPlayer) {
+                    playerWebView?.destroy()
+                    playerWebView = null
+                    showingPlayer = false
+                    showHome()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun onState(state: Int) {
+            runOnUiThread { playerPlaying = state == 1 }
+        }
+    }
+
+    private fun playerHtml(video: Video): String = """
+        <!doctype html><html><head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>html,body{margin:0;background:#000;height:100%;overflow:hidden}#player{width:100%;height:100%}</style>
+        </head><body><div id="player"></div>
+        <script src="https://www.youtube.com/iframe_api"></script>
+        <script>
+        var player;
+        function onYouTubeIframeAPIReady(){
+          player=new YT.Player('player',{
+            videoId:'${video.id}',
+            playerVars:{autoplay:1,controls:0,disablekb:1,rel:0,fs:0,playsinline:1,
+              iv_load_policy:3,cc_load_policy:0,modestbranding:1},
+            events:{
+              onReady:function(e){e.target.playVideo();},
+              onStateChange:function(e){
+                if(window.AndroidPlayer){AndroidPlayer.onState(e.data);}
+                if(e.data===YT.PlayerState.ENDED && window.AndroidPlayer){AndroidPlayer.onEnded();}
+              }
+            }
+          });
+        }
+        function nativeToggle(){if(!player)return;
+          if(player.getPlayerState()===YT.PlayerState.PLAYING){player.pauseVideo();}
+          else{player.playVideo();}}
+        function nativePlay(){if(player)player.playVideo();}
+        function nativePause(){if(player)player.pauseVideo();}
+        function nativeSeek(sec){if(!player)return;
+          var t=Math.max(0,player.getCurrentTime()+sec);
+          player.seekTo(t,true);player.playVideo();}
+        </script></body></html>
+    """.trimIndent()
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && !showingPlayer && !showingSettings &&
@@ -1106,25 +1214,47 @@ class MainActivity : AppCompatActivity() {
                     "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
                 webChromeClient = WebChromeClient()
                 webViewClient = WebViewClient()
-                val html = """
-                    <!doctype html><html><head>
-                    <meta name="viewport" content="width=device-width, initial-scale=1">
-                    <style>html,body{margin:0;background:#000;height:100%}iframe{border:0;width:100%;height:100%}</style>
-                    </head><body>
-                    <iframe src="https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&playsinline=1"
-                      allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
-                    </body></html>
-                """.trimIndent()
-                loadDataWithBaseURL("https://www.youtube-nocookie.com", html, "text/html", "UTF-8", null)
-                isFocusable = true
-                isFocusableInTouchMode = true
+                addJavascriptInterface(PlayerBridge(), "AndroidPlayer")
+                loadDataWithBaseURL("https://www.youtube-nocookie.com", playerHtml(video), "text/html", "UTF-8", null)
+                isFocusable = false
+                isFocusableInTouchMode = false
             }
             playerWebView = webView
-            setContentView(FrameLayout(this).apply {
+            playerPlaying = true
+            val feedback = label("", 34f, "#FFFFFF", true).apply {
+                gravity = android.view.Gravity.CENTER
+                setBackgroundColor(Color.parseColor("#AA000000"))
+                setPadding(dp(28), dp(14), dp(28), dp(14))
+                visibility = View.INVISIBLE
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.CENTER
+                )
+            }
+            playerFeedback = feedback
+            val hint = label("◀ ▶  ±10s      ▲ ▼  ±30s      OK  Play/Pause      Back  Exit", 17f, "#FFFFFF").apply {
+                gravity = android.view.Gravity.CENTER
+                setBackgroundColor(Color.parseColor("#99000000"))
+                setPadding(dp(20), dp(10), dp(20), dp(10))
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+                ).apply { bottomMargin = dp(24) }
+            }
+            val rootFrame = FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 addView(webView)
-            })
-            webView.requestFocus()
+                addView(feedback)
+                addView(hint)
+                setOnClickListener { togglePlayer() }
+            }
+            setContentView(rootFrame)
+            rootFrame.requestFocus()
             return
         }
         val portrait = isPortrait()
@@ -1157,18 +1287,10 @@ class MainActivity : AppCompatActivity() {
                 "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
             webChromeClient = WebChromeClient()
             webViewClient = WebViewClient()
-            val html = """
-                <!doctype html><html><head>
-                <meta name="viewport" content="width=device-width, initial-scale=1">
-                <style>html,body{margin:0;background:#000;height:100%}iframe{border:0;width:100%;height:100%}</style>
-                </head><body>
-                <iframe src="https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&playsinline=1"
-                  allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
-                </body></html>
-            """.trimIndent()
-            loadDataWithBaseURL("https://www.youtube-nocookie.com", html, "text/html", "UTF-8", null)
-            isFocusable = true
-            isFocusableInTouchMode = true
+            addJavascriptInterface(PlayerBridge(), "AndroidPlayer")
+            loadDataWithBaseURL("https://www.youtube-nocookie.com", playerHtml(video), "text/html", "UTF-8", null)
+            isFocusable = false
+            isFocusableInTouchMode = false
         }
         playerWebView = webView
         left.addView(webView)
@@ -1192,7 +1314,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(left)
 
         setContentView(root)
-        webView.requestFocus()
+        root.requestFocus()
     }
 
     private fun openInYouTube(video: Video) {
