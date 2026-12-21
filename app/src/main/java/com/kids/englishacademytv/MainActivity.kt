@@ -1352,10 +1352,10 @@ class MainActivity : AppCompatActivity() {
             fun controlButton(text: String, action: () -> Unit) = Button(this).apply {
                 this.text = text
                 contentDescription = text
-                textSize = 18f
+                textSize = 14f
                 isAllCaps = false
                 setTextColor(Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams(dp(108), dp(60)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(72), dp(60)).apply {
                     setMargins(dp(6), dp(6), dp(6), dp(6))
                 }
                 focusable(this, "#272727", "#FF0000", 12)
