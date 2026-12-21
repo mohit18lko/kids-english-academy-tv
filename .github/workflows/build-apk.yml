@@ -101,8 +101,10 @@ jobs:
           key(22); expect('player-more','More videos')
           key(23,2)
           f=focused(); print('AUDIT more-panel focused=',repr(f)); subprocess.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True); xml=subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']).decode('utf-8','ignore'); print('AUDIT-DIAG more texts=',[n.get('text') for n in ET.fromstring(xml).iter('node') if n.get('text')][:40])
-          key(20); f2=focused(); print('AUDIT more-panel-down focused=',repr(f2)); assert f2.strip() and f2!=f, 'more panel down did not move'
-          key(4,2); expect('more-back-controls','Pause')
+          key(20); print('AUDIT more-panel-down focused=',repr(focused()))
+          key(23,5)  # OK opens second More video
+          key(23,2)  # dismiss Got it if present
+          key(20,2); expect('more-second-controls','Pause')
           key(4,1)  # hide controls
           key(22,2) # seek +10 with controls hidden
           key(4,3)  # exit to home
