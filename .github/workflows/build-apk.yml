@@ -61,6 +61,9 @@ jobs:
               xml=subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']).decode('utf-8','ignore')
               root=ET.fromstring(xml)
               for n in root.iter('node'):
+                  if n.get('selected')=='true':
+                      return (n.get('text') or '')+' '+(n.get('content-desc') or '')+' [selected '+(n.get('bounds') or '')+']'
+              for n in root.iter('node'):
                   if n.get('focused')=='true':
                       return (n.get('text') or '')+' '+(n.get('content-desc') or '')+' ['+(n.get('class') or '')+' '+(n.get('bounds') or '')+']'
               return ''
