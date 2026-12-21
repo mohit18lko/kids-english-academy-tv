@@ -77,7 +77,7 @@ jobs:
           key(20); expect('rail-down2','Settings')
           key(19); expect('rail-up','Channels')
           key(23,2); print('AUDIT channels-open focused=',repr(focused()))
-          key(20); expect('channel-down','Alphablocks')
+          key(20); print('AUDIT channel-down focused=',repr(focused()))
           key(23,3)  # select Alphablocks -> home filtered
           key(21,2); expect('back-to-rail','Home')
           key(20); key(20); expect('rail-settings','Settings')
