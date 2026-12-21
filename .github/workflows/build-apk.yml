@@ -66,6 +66,10 @@ jobs:
               return ''
           def expect(label, needle):
               f=focused(); print('AUDIT',label,'focused=',repr(f))
+              if needle.lower() not in f.lower():
+                  subprocess.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True)
+                  xml=subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']).decode('utf-8','ignore')
+                  print('AUDIT-DIAG texts=',[n.get('text') for n in ET.fromstring(xml).iter('node') if n.get('text')][:40])
               assert needle.lower() in f.lower(), f'{label}: expected {needle!r} in focused {f!r}'
           # Home rail: Left from grid, Down through menu, Up back
           key(21,1); key(21,2); expect('home-left','Home')
