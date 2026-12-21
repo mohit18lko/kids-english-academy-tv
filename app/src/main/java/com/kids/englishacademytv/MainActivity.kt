@@ -70,12 +70,13 @@ class MainActivity : AppCompatActivity() {
 
     // Default selected channels; user can add/remove in Settings (gear).
     private fun defaultChannels() = mutableListOf(
-        ChannelDef("Super Simple Songs", "@SuperSimpleSongs"),
-        ChannelDef("CoComelon", "@CoComelon"),
-        ChannelDef("Pinkfong Baby Shark", "@Pinkfong"),
-        ChannelDef("ChuChu TV", "@ChuChuTV"),
-        ChannelDef("Little Baby Bum", "@littlebabybum"),
-        ChannelDef("Bounce Patrol", "@BouncePatrol")
+        ChannelDef("Alphablocks", "@officialalphablocks"),
+        ChannelDef("Letters and Sounds for Home and School", "", "UCP_FbjYUP_UtldV2K_-niWw"),
+        ChannelDef("Nessy", "@Nessy"),
+        ChannelDef("Ruth Miskin Training", "@RuthMiskinTrainingEdu", "UCo7fbLgY2oA_cFCIg9GdxtQ"),
+        ChannelDef("Jack Hartmann", "@JackHartmann"),
+        ChannelDef("Mr Thorne Does Phonics", "breakthruchris", "UC7sW4j8p7k9D_qRRMUsGqyw"),
+        ChannelDef("Storyline Online", "@StorylineOnline")
     )
     private var channels: MutableList<ChannelDef> = defaultChannels()
 
@@ -89,6 +90,8 @@ class MainActivity : AppCompatActivity() {
     private var homeRecycler: RecyclerView? = null
     private var videoAdapter: VideoAdapter? = null
     private var loadMoreButton: Button? = null
+    private var homeRailButtons: List<Button> = emptyList()
+    private var homeSearchField: EditText? = null
     private var selectedChannel = -1 // -1 = All
     private var query = ""
     private var status = "Loading videos…"
@@ -116,8 +119,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadChannels() {
-        val saved = getSharedPreferences("settings", Context.MODE_PRIVATE)
-            .getString("channels", null) ?: return
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        if (prefs.getInt("defaultsVersion", 1) < 2) {
+            channels = defaultChannels()
+            saveChannels()
+            return
+        }
+        val saved = prefs.getString("channels", null) ?: return
         try {
             val array = JSONArray(saved)
             val loaded = mutableListOf<ChannelDef>()
@@ -147,7 +155,8 @@ class MainActivity : AppCompatActivity() {
             })
         }
         getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
-            .putString("channels", array.toString()).apply()
+            .putString("channels", array.toString())
+            .putInt("defaultsVersion", 2).apply()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -767,34 +776,37 @@ class MainActivity : AppCompatActivity() {
         })
         if (!compactRail) logoRow.addView(label(" Kids English", 20f, "#FFFFFF", true))
         rail.addView(logoRow)
-        rail.addView(railButton(if (compactRail) "⌂" else "⌂   Home", selectedChannel == -1) {
+        val railButtons = mutableListOf<Button>()
+        fun addRail(button: Button) { railButtons += button; rail.addView(button) }
+        addRail(railButton(if (compactRail) "⌂" else "⌂   Home", selectedChannel == -1) {
             selectedChannel = -1
             query = ""
             searchResults = null
             status = ""
             showHome()
         })
-        rail.addView(railButton(if (compactRail) "▦" else "▦   Channels") {
+        addRail(railButton(if (compactRail) "▦" else "▦   Channels") {
             selectedChannel = 0
             showHome()
         })
-        rail.addView(railButton(if (compactRail) "↻" else "↻   Refresh") {
+        addRail(railButton(if (compactRail) "↻" else "↻   Refresh") {
             query = ""
             searchResults = null
             fetchVideos()
         })
-        rail.addView(railButton(if (compactRail) "⚙" else "⚙   Settings") { showSettings() })
+        addRail(railButton(if (compactRail) "⚙" else "⚙   Settings") { showSettings() })
         if (!compactRail) {
             rail.addView(label("Subscriptions", 16f, "#AAAAAA", true).apply {
                 setPadding(dp(18), dp(22), 0, dp(8))
             })
             channels.forEachIndexed { index, channel ->
-                rail.addView(railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
+                addRail(railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
                     selectedChannel = index
                     showHome()
                 })
             }
         }
+        homeRailButtons = railButtons
         if (!portrait) root.addView(rail)
 
         // Main column.
@@ -870,6 +882,7 @@ class MainActivity : AppCompatActivity() {
                 } else false
             }
         }
+        homeSearchField = searchField
         searchRow.addView(searchField)
         searchRow.addView(Button(this).apply {
             text = "⌕"
@@ -946,6 +959,16 @@ class MainActivity : AppCompatActivity() {
         loadMoreButton = moreButton
         main.addView(moreButton)
         root.addView(main)
+        // Explicit D-pad chain so focus never gets trapped in Subscriptions.
+        homeRailButtons.forEach { it.id = View.generateViewId() }
+        searchField.id = View.generateViewId()
+        homeRailButtons.forEachIndexed { index, button ->
+            button.nextFocusUpId = homeRailButtons.getOrNull(index - 1)?.id ?: button.id
+            button.nextFocusDownId = homeRailButtons.getOrNull(index + 1)?.id ?: button.id
+            button.nextFocusRightId = searchField.id
+            button.nextFocusLeftId = button.id
+        }
+        searchField.nextFocusLeftId = homeRailButtons.firstOrNull()?.id ?: searchField.id
         setContentView(root)
         if (isTelevision()) {
             recycler.post { recycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
@@ -1015,6 +1038,13 @@ class MainActivity : AppCompatActivity() {
             holder.title.text = video.title
             holder.meta.text = "${video.channel}  •  ${prettyDate(video.publishedAt)}"
             holder.card.setOnClickListener { showPlayer(video) }
+            val cols = if (isTelevision()) 3 else if (isPortrait()) 1 else 2
+            if (position % cols == 0) {
+                homeRailButtons.firstOrNull()?.let { holder.card.nextFocusLeftId = it.id }
+            }
+            if (position < cols) {
+                homeSearchField?.let { holder.card.nextFocusUpId = it.id }
+            }
             loadImage(holder.thumb, video.thumbnail)
         }
 
@@ -1127,7 +1157,26 @@ class MainActivity : AppCompatActivity() {
             column.addView(row)
         }
         column.addView(Button(this).apply {
-            text = "Reset to default 6 channels"
+            text = "Remove all channels"
+            textSize = 17f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(dp(360), dp(56)).apply {
+                setMargins(0, dp(22), 0, dp(10))
+            }
+            focusable(this, "#3D1F1F", "#5A2A2A", 28)
+            setOnClickListener {
+                channels.clear()
+                saveChannels()
+                selectedChannel = -1
+                searchResults = null
+                videos = emptyList()
+                settingsMessage = "All channels removed."
+                showSettings()
+            }
+        })
+        column.addView(Button(this).apply {
+            text = "Reset to default channels"
             textSize = 17f
             isAllCaps = false
             setTextColor(Color.WHITE)
@@ -1158,6 +1207,8 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
             addView(column)
         })
+        // Start focus on first Remove button so remote can remove channels immediately.
+        column.post { findFirstFocusable(column)?.requestFocus() }
     }
 
     private fun showChannels() {
