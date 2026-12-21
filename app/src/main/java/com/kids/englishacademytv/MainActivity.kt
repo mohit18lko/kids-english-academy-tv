@@ -1388,7 +1388,7 @@ class MainActivity : AppCompatActivity() {
                 setBackgroundColor(Color.parseColor("#CC000000"))
                 setPadding(dp(16), dp(10), dp(16), dp(10))
                 layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 ).apply { bottomMargin = dp(28) }
             }
