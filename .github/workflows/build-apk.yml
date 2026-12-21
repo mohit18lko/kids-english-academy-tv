@@ -119,7 +119,7 @@ jobs:
             python3 -c "from PIL import Image; im=Image.open('/tmp/screen.png').convert('RGB'); print('portrait',im.size); assert im.height>im.width"
             adb shell settings put system accelerometer_rotation 0
             adb shell settings put system user_rotation 1
-            sleep 10
+            sleep 30
             python3 /tmp/audit.py
             adb exec-out screencap -p > /tmp/final.png
             python3 -c "from PIL import Image; im=Image.open('/tmp/final.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('final non-black',ratio); assert ratio>0.03"
