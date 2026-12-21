@@ -74,6 +74,22 @@ jobs:
             sleep 12
             adb exec-out screencap -p > /tmp/player.png
             python3 -c "from PIL import Image; im=Image.open('/tmp/player.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); blue=sum(1 for r,g,b in px if b>150 and b>r+60 and b>g+60)/len(px); print('player screenshot',im.size,'blue ratio',blue); assert blue<0.60, 'blue screen player'"
+            adb shell input keyevent 22
+            sleep 2
+            adb shell input keyevent 23
+            sleep 2
+            adb shell input keyevent 21
+            sleep 2
+            adb shell input keyevent 19
+            sleep 2
+            adb shell input keyevent 20
+            sleep 2
+            adb exec-out screencap -p > /tmp/player-remote.png
+            python3 -c "from PIL import Image; im=Image.open('/tmp/player-remote.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); blue=sum(1 for r,g,b in px if b>150 and b>r+60 and b>g+60)/len(px); print('player remote screenshot',im.size,'blue ratio',blue); assert blue<0.60, 'blue screen after remote keys'"
+            adb shell input keyevent 4
+            sleep 4
+            adb exec-out screencap -p > /tmp/after-back.png
+            python3 -c "from PIL import Image; im=Image.open('/tmp/after-back.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('after back screenshot',im.size,'non-black ratio',ratio); assert ratio>0.03, 'back did not return home'"
             adb shell pidof com.kids.englishacademytv
             adb logcat -d > /tmp/logcat.txt
             ! grep -A5 "FATAL EXCEPTION" /tmp/logcat.txt | grep -q "com.kids.englishacademytv"
@@ -90,7 +106,7 @@ jobs:
       - name: Publish direct APK download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.1
-          name: Kids English Academy TV v3.1
+          tag_name: v3.2
+          name: Kids English Academy TV v3.2
           body: Download kids-english-academy-tv.apk and install it on the Sony Bravia TV.
           files: kids-english-academy-tv.apk
