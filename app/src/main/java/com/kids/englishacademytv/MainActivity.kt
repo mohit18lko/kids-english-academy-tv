@@ -472,7 +472,7 @@ class MainActivity : AppCompatActivity() {
                     loadMoreButton?.visibility =
                         if (channels.any { it.hasMore }) View.VISIBLE else View.GONE
                     // Append only; do not rebuild the whole screen.
-                    if (!showingPlayer && !showingSettings && selectedChannel == -1, "Home") {
+                    if (!showingPlayer && !showingSettings && selectedChannel == -1) {
                         videoAdapter?.append(added)
                     } else if (!showingPlayer && !showingSettings) {
                         videoAdapter?.submit(visibleVideos())
