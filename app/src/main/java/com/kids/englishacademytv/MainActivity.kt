@@ -222,7 +222,7 @@ class MainActivity : AppCompatActivity() {
                 val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) idx + 1 else idx - 1
                 playerMoreIndex = next.coerceIn(0, playerMoreButtons.lastIndex)
                 playerWebView?.clearFocus()
-                playerMoreButtons.getOrNull(playerMoreIndex)?.post { playerMoreButtons.getOrNull(playerMoreIndex)?.requestFocus() }
+                playerMoreButtons.getOrNull(playerMoreIndex)?.post { playerMoreButtons.getOrNull(playerMoreIndex)?.requestFocusFromTouch() }
                 return true
             }
             if (!moreOpen && controlsOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
@@ -230,7 +230,7 @@ class MainActivity : AppCompatActivity() {
                 val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) idx + 1 else idx - 1
                 playerControlIndex = next.coerceIn(0, playerControlButtons.lastIndex)
                 playerWebView?.clearFocus()
-                playerControlButtons.getOrNull(playerControlIndex)?.post { playerControlButtons.getOrNull(playerControlIndex)?.requestFocus() }
+                playerControlButtons.getOrNull(playerControlIndex)?.post { playerControlButtons.getOrNull(playerControlIndex)?.requestFocusFromTouch() }
                 return true
             }
             if (!moreOpen && !controlsOpen) {
@@ -270,7 +270,7 @@ class MainActivity : AppCompatActivity() {
         playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
         playerWebView?.clearFocus()
         playerControls?.postDelayed({
-            (playerControls?.getChildAt(2) as? View)?.requestFocus()
+            (playerControls?.getChildAt(2) as? View)?.requestFocusFromTouch()
         }, 200)
     }
 
@@ -1436,7 +1436,7 @@ class MainActivity : AppCompatActivity() {
                     controls.visibility = View.GONE
                     morePanel.visibility = View.VISIBLE
                     playerMoreIndex = 0
-                    morePanel.postDelayed({ moreButtons.firstOrNull()?.requestFocus() }, 300)
+                    morePanel.postDelayed({ moreButtons.firstOrNull()?.requestFocusFromTouch() }, 300)
                 }
             )
             controlButtons.forEach { it.id = View.generateViewId(); controls.addView(it) }
