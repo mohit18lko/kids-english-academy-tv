@@ -1455,6 +1455,8 @@ class MainActivity : AppCompatActivity() {
                 isFocusableInTouchMode = true
                 webView.isFocusable = false
                 webView.isFocusableInTouchMode = false
+                webView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                webView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 addView(webView)
                 addView(feedback)
                 addView(hint)
