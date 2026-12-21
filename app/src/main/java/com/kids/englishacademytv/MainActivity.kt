@@ -689,6 +689,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun focusable(view: View, normal: String, focused: String, radius: Int = 12) {
         view.isFocusable = true
+                isFocusableInTouchMode = true
         view.isFocusableInTouchMode = true
         view.background = rounded(normal, radius)
         view.setOnFocusChangeListener { v, hasFocus ->
@@ -882,6 +883,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f)
             background = rounded("#121212", 26, "#303030")
             isFocusable = true
+                isFocusableInTouchMode = true
             isFocusableInTouchMode = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setOnEditorActionListener { _, actionId, _ ->
@@ -1104,6 +1106,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
             background = rounded("#121212", 28, "#303030")
             isFocusable = true
+                isFocusableInTouchMode = true
             isFocusableInTouchMode = true
             imeOptions = EditorInfo.IME_ACTION_DONE
             setOnEditorActionListener { _, actionId, _ ->
@@ -1269,7 +1272,7 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
             addView(column)
         })
-        column.post { channelButtons.firstOrNull()?.requestFocus() }
+        column.post { column.post { channelButtons.firstOrNull()?.requestFocus() } }
     }
 
     private fun showPlayer(video: Video) {
@@ -1422,6 +1425,7 @@ class MainActivity : AppCompatActivity() {
             val rootFrame = FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
                 isFocusable = true
+                isFocusableInTouchMode = true
                 isFocusableInTouchMode = true
                 addView(webView)
                 addView(feedback)
