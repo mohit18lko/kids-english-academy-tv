@@ -1271,7 +1271,7 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
             addView(column)
         })
-        column.post { column.post { channelButtons.firstOrNull()?.requestFocus() } }
+        window.decorView.postDelayed({ channelButtons.firstOrNull()?.requestFocus() }, 400)
     }
 
     private fun showPlayer(video: Video) {
