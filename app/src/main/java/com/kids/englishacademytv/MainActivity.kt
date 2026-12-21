@@ -103,6 +103,7 @@ class MainActivity : AppCompatActivity() {
     private var playerMoreButtons: List<Button> = emptyList()
     private var playerControlIndex = 2
     private var playerMoreIndex = 0
+                    refreshPlayerSelection()
     private var playerMorePanel: ScrollView? = null
     private var playerRoot: FrameLayout? = null
     private var playerPlayButton: Button? = null
@@ -221,6 +222,7 @@ class MainActivity : AppCompatActivity() {
                 val idx = playerMoreIndex
                 val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) idx + 1 else idx - 1
                 playerMoreIndex = next.coerceIn(0, playerMoreButtons.lastIndex)
+                refreshPlayerSelection()
                 playerWebView?.clearFocus()
                 playerMoreButtons.getOrNull(playerMoreIndex)?.post { playerMoreButtons.getOrNull(playerMoreIndex)?.requestFocusFromTouch() }
                 return true
@@ -229,9 +231,16 @@ class MainActivity : AppCompatActivity() {
                 val idx = playerControlIndex
                 val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) idx + 1 else idx - 1
                 playerControlIndex = next.coerceIn(0, playerControlButtons.lastIndex)
+                refreshPlayerSelection()
                 playerWebView?.clearFocus()
                 playerControlButtons.getOrNull(playerControlIndex)?.post { playerControlButtons.getOrNull(playerControlIndex)?.requestFocusFromTouch() }
                 return true
+            }
+            if (moreOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER)) {
+                playerMoreButtons.getOrNull(playerMoreIndex)?.performClick(); return true
+            }
+            if (!moreOpen && controlsOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER)) {
+                playerControlButtons.getOrNull(playerControlIndex)?.performClick(); return true
             }
             if (!moreOpen && !controlsOpen) {
                 when (event.keyCode) {
@@ -264,8 +273,20 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private fun refreshPlayerSelection() {
+        playerControlButtons.forEachIndexed { i, b ->
+            b.isSelected = i == playerControlIndex
+            b.background = rounded(if (b.isSelected) "#FF0000" else "#272727", 12)
+            b.scaleX = if (b.isSelected) 1.08f else 1f; b.scaleY = b.scaleX
+        }
+        playerMoreButtons.forEachIndexed { i, b ->
+            b.isSelected = i == playerMoreIndex
+            b.background = rounded(if (b.isSelected) "#FF0000" else "#1A1A1A", 10)
+        }
+    }
     private fun showPlayerControls() {
         playerControlIndex = 2
+        refreshPlayerSelection()
         playerControls?.visibility = View.VISIBLE
         playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
         playerWebView?.clearFocus()
@@ -1436,6 +1457,7 @@ class MainActivity : AppCompatActivity() {
                     controls.visibility = View.GONE
                     morePanel.visibility = View.VISIBLE
                     playerMoreIndex = 0
+                    refreshPlayerSelection()
                     morePanel.postDelayed({ moreButtons.firstOrNull()?.requestFocusFromTouch() }, 300)
                 }
             )
