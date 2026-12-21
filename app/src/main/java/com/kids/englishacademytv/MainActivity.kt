@@ -274,12 +274,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshPlayerSelection() {
         playerControlButtons.forEachIndexed { i, b ->
-            b.isSelected = i == playerControlIndex
+            b.isSelected = playerControls?.visibility == View.VISIBLE && i == playerControlIndex
             b.background = rounded(if (b.isSelected) "#FF0000" else "#272727", 12)
             b.scaleX = if (b.isSelected) 1.08f else 1f; b.scaleY = b.scaleX
         }
         playerMoreButtons.forEachIndexed { i, b ->
-            b.isSelected = i == playerMoreIndex
+            b.isSelected = playerMorePanel?.visibility == View.VISIBLE && i == playerMoreIndex
             b.background = rounded(if (b.isSelected) "#FF0000" else "#1A1A1A", 10)
         }
     }
