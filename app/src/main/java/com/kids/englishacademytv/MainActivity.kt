@@ -1362,6 +1362,8 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { action() }
             }
             val morePanel = ScrollView(this).apply {
+                isFocusable = false
+                descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
                 visibility = View.GONE
                 setBackgroundColor(Color.parseColor("#E60F0F0F"))
                 layoutParams = FrameLayout.LayoutParams(dp(460), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
@@ -1430,7 +1432,8 @@ class MainActivity : AppCompatActivity() {
                 controlButton("More videos") {
                     controls.visibility = View.GONE
                     morePanel.visibility = View.VISIBLE
-                    morePanel.post { moreButtons.firstOrNull()?.requestFocus() }
+                    playerMoreIndex = 0
+                    morePanel.postDelayed({ moreButtons.firstOrNull()?.requestFocus() }, 300)
                 }
             )
             controlButtons.forEach { it.id = View.generateViewId(); controls.addView(it) }
