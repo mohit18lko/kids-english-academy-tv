@@ -981,7 +981,7 @@ class MainActivity : AppCompatActivity() {
         searchField.nextFocusLeftId = homeRailButtons.firstOrNull()?.id ?: searchField.id
         searchField.nextFocusDownId = recycler.id
         setContentView(root)
-        if (isTelevision()) {
+        if (!portrait) {
             recycler.post { recycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
         }
     }
