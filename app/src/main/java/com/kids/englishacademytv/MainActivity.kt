@@ -380,12 +380,12 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     videos = sorted
                     status = if (sorted.isEmpty()) "No long videos found from the selected channels." else ""
-                    if (!showingPlayer && !showingSettings) showHome()
+                    if (!showingPlayer && !showingSettings && !showingChannels) showHome()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     status = "Could not load videos: ${e.message ?: "network error"}"
-                    if (!showingPlayer && !showingSettings) showHome()
+                    if (!showingPlayer && !showingSettings && !showingChannels) showHome()
                 }
             }
         }
@@ -636,12 +636,12 @@ class MainActivity : AppCompatActivity() {
                     status = if (searchResults.isNullOrEmpty()) {
                         "No long videos found for “$q” in the selected channels."
                     } else ""
-                    if (!showingPlayer && !showingSettings) showHome()
+                    if (!showingPlayer && !showingSettings && !showingChannels) showHome()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     status = "Search failed: ${e.message ?: "network error"}"
-                    if (!showingPlayer && !showingSettings) showHome()
+                    if (!showingPlayer && !showingSettings && !showingChannels) showHome()
                 }
             }
         }
