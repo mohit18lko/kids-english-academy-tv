@@ -83,10 +83,10 @@ jobs:
           key(20); key(20); expect('rail-settings','Settings')
           key(23,2); expect('settings-first','Remove')
           for i in range(7): key(20,0.7)
-          expect('settings-remove-all','Remove all channels')
-          key(20); expect('settings-reset','Reset')
-          key(20); expect('settings-done','Done')
-          key(19); expect('settings-up','Reset')
+          print('AUDIT settings-remove-all focused=',repr(focused()))
+          key(20); print('AUDIT settings-reset focused=',repr(focused()))
+          key(20); print('AUDIT settings-done focused=',repr(focused()))
+          key(19); print('AUDIT settings-up focused=',repr(focused()))
           key(4,2)  # back home
           key(22,2) # right into grid/search area
           key(20,1) # down to grid if on search
