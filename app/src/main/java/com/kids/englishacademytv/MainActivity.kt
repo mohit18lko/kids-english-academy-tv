@@ -99,6 +99,8 @@ class MainActivity : AppCompatActivity() {
     private var playerFeedback: TextView? = null
     private var playerPlaying = true
     private var playerControls: LinearLayout? = null
+    private var playerControlButtons: List<Button> = emptyList()
+    private var playerMoreButtons: List<Button> = emptyList()
     private var playerMorePanel: ScrollView? = null
     private var playerRoot: FrameLayout? = null
     private var playerPlayButton: Button? = null
@@ -213,6 +215,18 @@ class MainActivity : AppCompatActivity() {
         if (showingPlayer && event.action == KeyEvent.ACTION_DOWN) {
             val moreOpen = playerMorePanel?.visibility == View.VISIBLE
             val controlsOpen = playerControls?.visibility == View.VISIBLE
+            if (moreOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                val idx = playerMoreButtons.indexOfFirst { it.isFocused }
+                val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) idx + 1 else idx - 1
+                playerMoreButtons.getOrNull(next.coerceIn(0, playerMoreButtons.lastIndex))?.requestFocus()
+                return true
+            }
+            if (!moreOpen && controlsOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                val idx = playerControlButtons.indexOfFirst { it.isFocused }
+                val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) idx + 1 else idx - 1
+                playerControlButtons.getOrNull(next.coerceIn(0, playerControlButtons.lastIndex))?.requestFocus()
+                return true
+            }
             if (!moreOpen && !controlsOpen) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
@@ -1380,6 +1394,7 @@ class MainActivity : AppCompatActivity() {
             }
             morePanel.addView(moreColumn)
             playerMorePanel = morePanel
+            playerMoreButtons = moreButtons
 
             val controls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1421,6 +1436,7 @@ class MainActivity : AppCompatActivity() {
                 button.nextFocusDownId = button.id
             }
             playerControls = controls
+            playerControlButtons = controlButtons
             val rootFrame = FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
                 isFocusable = true
