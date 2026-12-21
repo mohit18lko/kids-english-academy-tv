@@ -1390,9 +1390,11 @@ class MainActivity : AppCompatActivity() {
                     Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 ).apply { bottomMargin = dp(28) }
             }
-            val playButton = controlButton("⏸ Pause") {
+            lateinit var playButton: Button
+            playButton = controlButton("⏸ Pause") {
                 togglePlayer()
-                text = if (playerPlaying) "⏸ Pause" else "▶ Play"
+                playButton.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
+                playButton.contentDescription = playButton.text
             }
             playerPlayButton = playButton
             val controlButtons = listOf(
