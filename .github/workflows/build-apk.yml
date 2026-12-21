@@ -68,7 +68,7 @@ jobs:
               f=focused(); print('AUDIT',label,'focused=',repr(f))
               assert needle.lower() in f.lower(), f'{label}: expected {needle!r} in focused {f!r}'
           # Home rail: Left from grid, Down through menu, Up back
-          key(21,2); expect('home-left','Home')
+          key(21,1); key(21,2); expect('home-left','Home')
           key(20); expect('rail-down','Channels')
           key(20); expect('rail-down2','Settings')
           key(19); expect('rail-up','Channels')
