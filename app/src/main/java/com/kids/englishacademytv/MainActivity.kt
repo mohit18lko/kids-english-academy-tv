@@ -1410,6 +1410,7 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(84)).apply {
                         setMargins(0, dp(4), 0, dp(4))
                     }
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                     focusable(this, "#1A1A1A", "#3D3D3D", 10)
                     setOnClickListener { showPlayer(item) }
                 }
