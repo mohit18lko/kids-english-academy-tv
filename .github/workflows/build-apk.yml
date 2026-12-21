@@ -148,3 +148,5 @@ jobs:
           name: Kids English Academy TV v4.0
           body: Download kids-english-academy-tv.apk and install it on the Sony Bravia TV.
           files: kids-english-academy-tv.apk
+
+# rerun 2026-12-21
