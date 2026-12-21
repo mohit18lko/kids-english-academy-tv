@@ -103,7 +103,6 @@ class MainActivity : AppCompatActivity() {
     private var playerMoreButtons: List<Button> = emptyList()
     private var playerControlIndex = 2
     private var playerMoreIndex = 0
-                    refreshPlayerSelection()
     private var playerMorePanel: ScrollView? = null
     private var playerRoot: FrameLayout? = null
     private var playerPlayButton: Button? = null
