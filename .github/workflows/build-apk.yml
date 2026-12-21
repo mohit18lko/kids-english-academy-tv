@@ -29,7 +29,14 @@ jobs:
       - name: Build installable debug APK
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-        run: gradle testDebugUnitTest assembleDebug --stacktrace
+        run: gradle testDebugUnitTest assembleRelease --stacktrace
+
+      - name: Verify APK signature and SDK levels
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          ls -lh "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep -E "package:|sdkVersion|targetSdkVersion|application-label"
 
       - name: Enable KVM for emulator
         run: |
@@ -47,8 +54,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -n com.kids.englishacademytv.debug/com.kids.englishacademytv.MainActivity
+            adb install -r app/build/outputs/apk/release/app-release.apk
+            adb shell am start -n com.kids.englishacademytv/com.kids.englishacademytv.MainActivity
             sleep 20
             adb exec-out screencap -p > /tmp/screen.png
             python3 -m pip install --quiet pillow
@@ -62,12 +69,12 @@ jobs:
             sleep 12
             adb exec-out screencap -p > /tmp/player.png
             python3 -c "from PIL import Image; im=Image.open('/tmp/player.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); blue=sum(1 for r,g,b in px if b>150 and b>r+60 and b>g+60)/len(px); print('player screenshot',im.size,'blue ratio',blue); assert blue<0.60, 'blue screen player'"
-            adb shell pidof com.kids.englishacademytv.debug
+            adb shell pidof com.kids.englishacademytv
             adb logcat -d > /tmp/logcat.txt
             ! grep -A5 "FATAL EXCEPTION" /tmp/logcat.txt | grep -q "com.kids.englishacademytv"
 
       - name: Prepare TV download file
-        run: cp app/build/outputs/apk/debug/app-debug.apk kids-english-academy-tv.apk
+        run: cp app/build/outputs/apk/release/app-release.apk kids-english-academy-tv.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -78,7 +85,7 @@ jobs:
       - name: Publish direct APK download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0
-          name: Kids English Academy TV v3.0
+          tag_name: v3.1
+          name: Kids English Academy TV v3.1
           body: Download kids-english-academy-tv.apk and install it on the Sony Bravia TV.
           files: kids-english-academy-tv.apk
