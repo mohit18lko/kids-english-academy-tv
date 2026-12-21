@@ -91,7 +91,8 @@ jobs:
           key(22,2) # right into grid/search area
           key(20,1) # down to grid if on search
           # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
-          key(23,12)  # OK on focused video card
+          key(23,8)  # OK on focused video card
+          key(23,2)  # dismiss fullscreen Got it dialog if present
           key(20,2); expect('player-controls','Pause')
           key(22); expect('player-right','+10s')
           key(22); expect('player-more','More videos')
