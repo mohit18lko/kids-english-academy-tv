@@ -1426,6 +1426,8 @@ class MainActivity : AppCompatActivity() {
                 isFocusable = true
                 isFocusableInTouchMode = true
                 isFocusableInTouchMode = true
+                webView.isFocusable = false
+                webView.isFocusableInTouchMode = false
                 addView(webView)
                 addView(feedback)
                 addView(hint)
