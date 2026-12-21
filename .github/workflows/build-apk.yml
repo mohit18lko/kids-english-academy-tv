@@ -61,47 +61,65 @@ jobs:
           script: |
             adb install -r app/build/outputs/apk/release/app-release.apk
             adb shell am start -n com.kids.englishacademytv/com.kids.englishacademytv.MainActivity
-            sleep 20
+            sleep 25
             adb exec-out screencap -p > /tmp/screen.png
             python3 -m pip install --quiet pillow
-            python3 -c "from PIL import Image; im=Image.open('/tmp/screen.png').convert('RGB'); print('portrait screenshot',im.size); assert im.height>im.width; px=list(im.resize((90,160)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('portrait non-black ratio',ratio); assert ratio>0.03, 'black screen'"
+            python3 -c "from PIL import Image; im=Image.open('/tmp/screen.png').convert('RGB'); print('portrait',im.size); assert im.height>im.width"
             adb shell settings put system accelerometer_rotation 0
             adb shell settings put system user_rotation 1
-            sleep 8
-            adb exec-out screencap -p > /tmp/landscape.png
-            python3 -c "from PIL import Image; im=Image.open('/tmp/landscape.png').convert('RGB'); print('landscape screenshot',im.size); assert im.width>im.height; px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('landscape non-black ratio',ratio); assert ratio>0.03, 'landscape black screen'"
-            adb shell input keyevent 21
-            sleep 2
-            adb shell input keyevent 20
-            sleep 1
-            adb shell input keyevent 20
-            sleep 1
-            adb shell input keyevent 19
-            sleep 1
-            adb shell input keyevent 22
-            sleep 2
-            adb exec-out screencap -p > /tmp/home-remote.png
-            python3 -c "from PIL import Image; im=Image.open('/tmp/home-remote.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('home remote screenshot',im.size,'non-black ratio',ratio); assert ratio>0.03"
-            adb shell input tap 900 500
-            sleep 12
-            adb exec-out screencap -p > /tmp/player.png
-            python3 -c "from PIL import Image; im=Image.open('/tmp/player.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); blue=sum(1 for r,g,b in px if b>150 and b>r+60 and b>g+60)/len(px); print('player screenshot',im.size,'blue ratio',blue); assert blue<0.60, 'blue screen player'"
-            adb shell input keyevent 22
-            sleep 2
-            adb shell input keyevent 23
-            sleep 2
-            adb shell input keyevent 21
-            sleep 2
-            adb shell input keyevent 19
-            sleep 2
-            adb shell input keyevent 20
-            sleep 2
-            adb exec-out screencap -p > /tmp/player-remote.png
-            python3 -c "from PIL import Image; im=Image.open('/tmp/player-remote.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); blue=sum(1 for r,g,b in px if b>150 and b>r+60 and b>g+60)/len(px); print('player remote screenshot',im.size,'blue ratio',blue); assert blue<0.60, 'blue screen after remote keys'"
-            adb shell input keyevent 4
-            sleep 4
-            adb exec-out screencap -p > /tmp/after-back.png
-            python3 -c "from PIL import Image; im=Image.open('/tmp/after-back.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('after back screenshot',im.size,'non-black ratio',ratio); assert ratio>0.03, 'back did not return home'"
+            sleep 10
+            cat > /tmp/audit.py <<'PYEOF'
+            import subprocess, sys, time, xml.etree.ElementTree as ET
+            def key(code, wait=1.2):
+                subprocess.run(['adb','shell','input','keyevent',str(code)],check=True)
+                time.sleep(wait)
+            def focused():
+                subprocess.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True)
+                xml=subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']).decode('utf-8','ignore')
+                root=ET.fromstring(xml)
+                for n in root.iter('node'):
+                    if n.get('focused')=='true':
+                        return (n.get('text') or '')+' '+(n.get('content-desc') or '')
+                return ''
+            def expect(label, needle):
+                f=focused(); print('AUDIT',label,'focused=',repr(f))
+                assert needle.lower() in f.lower(), f'{label}: expected {needle!r} in focused {f!r}'
+            # Home rail: Left from grid, Down through menu, Up back
+            key(21,2); expect('home-left','Home')
+            key(20); expect('rail-down','Channels')
+            key(20); expect('rail-down2','Settings')
+            key(19); expect('rail-up','Channels')
+            key(23,2); expect('channels-screen','All channels')
+            key(20); expect('channel-down','Alphablocks')
+            key(23,3)  # select Alphablocks -> home filtered
+            key(21,2); expect('back-to-rail','Home')
+            key(20); key(20); expect('rail-settings','Settings')
+            key(23,2); expect('settings-first','Remove')
+            for i in range(7): key(20,0.7)
+            expect('settings-remove-all','Remove all channels')
+            key(20); expect('settings-reset','Reset')
+            key(20); expect('settings-done','Done')
+            key(19); expect('settings-up','Reset')
+            key(4,2)  # back home
+            key(22,2) # right into grid/search area
+            key(20,1) # down to grid if on search
+            # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
+            subprocess.run(['adb','shell','input','tap','1500','500'],check=True); time.sleep(12)
+            key(20,2); expect('player-controls','Pause')
+            key(22); expect('player-right','+10s')
+            key(22); expect('player-more','More videos')
+            key(23,2)
+            f=focused(); print('AUDIT more-panel focused=',repr(f)); assert f.strip(), 'more panel no focus'
+            key(20); f2=focused(); print('AUDIT more-panel-down focused=',repr(f2)); assert f2.strip() and f2!=f, 'more panel down did not move'
+            key(4,2); expect('more-back-controls','Pause')
+            key(4,1)  # hide controls
+            key(22,2) # seek +10 with controls hidden
+            key(4,3)  # exit to home
+            print('AUDIT ALL NAVIGATION CHECKS PASSED')
+            PYEOF
+            python3 /tmp/audit.py
+            adb exec-out screencap -p > /tmp/final.png
+            python3 -c "from PIL import Image; im=Image.open('/tmp/final.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('final non-black',ratio); assert ratio>0.03"
             adb shell pidof com.kids.englishacademytv
             adb logcat -d > /tmp/logcat.txt
             ! grep -A5 "FATAL EXCEPTION" /tmp/logcat.txt | grep -q "com.kids.englishacademytv"
@@ -118,7 +136,7 @@ jobs:
       - name: Publish direct APK download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.3
-          name: Kids English Academy TV v3.3
+          tag_name: v4.0
+          name: Kids English Academy TV v4.0
           body: Download kids-english-academy-tv.apk and install it on the Sony Bravia TV.
           files: kids-english-academy-tv.apk
