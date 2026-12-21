@@ -101,6 +101,8 @@ class MainActivity : AppCompatActivity() {
     private var playerControls: LinearLayout? = null
     private var playerControlButtons: List<Button> = emptyList()
     private var playerMoreButtons: List<Button> = emptyList()
+    private var playerControlIndex = 2
+    private var playerMoreIndex = 0
     private var playerMorePanel: ScrollView? = null
     private var playerRoot: FrameLayout? = null
     private var playerPlayButton: Button? = null
@@ -216,15 +218,17 @@ class MainActivity : AppCompatActivity() {
             val moreOpen = playerMorePanel?.visibility == View.VISIBLE
             val controlsOpen = playerControls?.visibility == View.VISIBLE
             if (moreOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
-                val idx = playerMoreButtons.indexOfFirst { it.isFocused }
+                val idx = playerMoreIndex
                 val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) idx + 1 else idx - 1
-                playerMoreButtons.getOrNull(next.coerceIn(0, playerMoreButtons.lastIndex))?.requestFocus()
+                playerMoreIndex = next.coerceIn(0, playerMoreButtons.lastIndex)
+                playerMoreButtons.getOrNull(playerMoreIndex)?.requestFocus()
                 return true
             }
             if (!moreOpen && controlsOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-                val idx = playerControlButtons.indexOfFirst { it.isFocused }
+                val idx = playerControlIndex
                 val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) idx + 1 else idx - 1
-                playerControlButtons.getOrNull(next.coerceIn(0, playerControlButtons.lastIndex))?.requestFocus()
+                playerControlIndex = next.coerceIn(0, playerControlButtons.lastIndex)
+                playerControlButtons.getOrNull(playerControlIndex)?.requestFocus()
                 return true
             }
             if (!moreOpen && !controlsOpen) {
@@ -259,6 +263,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showPlayerControls() {
+        playerControlIndex = 2
         playerControls?.visibility = View.VISIBLE
         playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
         playerControls?.post {
