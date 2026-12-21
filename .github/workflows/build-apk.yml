@@ -91,7 +91,7 @@ jobs:
           key(22,2) # right into grid/search area
           key(20,1) # down to grid if on search
           # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
-          subprocess.run(['adb','shell','input','tap','1500','500'],check=True); time.sleep(12)
+          key(23,12)  # OK on focused video card
           key(20,2); expect('player-controls','Pause')
           key(22); expect('player-right','+10s')
           key(22); expect('player-more','More videos')
