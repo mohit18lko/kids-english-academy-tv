@@ -1218,6 +1218,8 @@ class MainActivity : AppCompatActivity() {
         })
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
+            isFocusable = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             addView(column)
         })
         // Explicit Up/Down chain through every Settings control.
@@ -1269,6 +1271,8 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
+            isFocusable = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             addView(column)
         })
         window.decorView.postDelayed({ channelButtons.firstOrNull()?.requestFocus() }, 400)
