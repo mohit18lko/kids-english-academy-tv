@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.view.ViewOutlineProvider
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -26,6 +27,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -100,7 +102,7 @@ class MainActivity : AppCompatActivity() {
     private var playerPlaying = true
     private var playerControls: LinearLayout? = null
     private var playerControlButtons: List<Button> = emptyList()
-    private var playerMoreButtons: List<Button> = emptyList()
+    private var playerMoreButtons: List<View> = emptyList()
     private var playerControlIndex = 2
     private var playerMoreIndex = 0
     private var playerMorePanel: ScrollView? = null
@@ -275,13 +277,13 @@ class MainActivity : AppCompatActivity() {
     private fun refreshPlayerSelection() {
         playerControlButtons.forEachIndexed { i, b ->
             b.isSelected = playerControls?.visibility == View.VISIBLE && i == playerControlIndex
-            b.background = rounded(if (b.isSelected) "#FF0000" else "#272727", 12)
+            b.background = rounded(if (b.isSelected) "#FF0000" else "#272727", 28)
             b.scaleX = if (b.isSelected) 1.08f else 1f; b.scaleY = b.scaleX
         }
         playerMoreButtons.forEachIndexed { i, b ->
             b.isSelected = playerMorePanel?.visibility == View.VISIBLE && i == playerMoreIndex
             b.background = rounded(if (b.isSelected) "#FF0000" else "#1A1A1A", 10)
-            b.contentDescription = (if (b.isSelected) "SELECTED " else "") + b.text
+            b.contentDescription = (if (b.isSelected) "SELECTED " else "") + (b.tag as? String ?: "")
         }
     }
     private fun showPlayerControls() {
@@ -291,7 +293,7 @@ class MainActivity : AppCompatActivity() {
         playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
         playerWebView?.clearFocus()
         playerControls?.postDelayed({
-            (playerControls?.getChildAt(2) as? View)?.requestFocusFromTouch()
+            playerControlButtons.getOrNull(2)?.requestFocusFromTouch()
         }, 200)
     }
 
@@ -730,6 +732,22 @@ class MainActivity : AppCompatActivity() {
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
+    private fun avatar(name: String, sizeDp: Int = 40): TextView {
+        val colors = listOf("#FF0000", "#065FD4", "#0F9D58", "#F9AB00", "#A142F4", "#E8710A", "#00838F")
+        val color = colors[(name.hashCode() and 0x7fffffff) % colors.size]
+        return label(name.trim().firstOrNull()?.uppercase() ?: "?", (sizeDp * 0.45f), "#FFFFFF", true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(color, sizeDp / 2)
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        }
+    }
+
+    private fun durationLabel(seconds: Int): String {
+        if (seconds <= 0) return ""
+        val h = seconds / 3600; val m = (seconds % 3600) / 60; val sec = seconds % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+    }
+
     private fun focusable(view: View, normal: String, focused: String, radius: Int = 12) {
         view.isFocusable = true
         view.isFocusableInTouchMode = true
@@ -843,10 +861,13 @@ class MainActivity : AppCompatActivity() {
             background = rounded("#FF0000", 8)
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(32))
         })
-        if (!compactRail) logoRow.addView(label(" Kids English", 20f, "#FFFFFF", true))
+        if (!compactRail) logoRow.addView(label(" Kids English", 19f, "#FFFFFF", true))
         rail.addView(logoRow)
         val railButtons = mutableListOf<Button>()
         fun addRail(button: Button) { railButtons += button; rail.addView(button) }
+        addRail(railButton(if (compactRail) "⌕" else "⌕   Search", desc = "Search") {
+            homeSearchField?.requestFocusFromTouch()
+        })
         addRail(railButton(if (compactRail) "⌂" else "⌂   Home", selectedChannel == -1, "Home") {
             selectedChannel = -1
             query = ""
@@ -854,10 +875,28 @@ class MainActivity : AppCompatActivity() {
             status = ""
             showHome()
         })
-        addRail(railButton(if (compactRail) "▦" else "▦   Channels", desc = "Channels") {
+        addRail(railButton(if (compactRail) "▦" else "▦   Subscriptions", desc = "Channels") {
             showChannels()
         })
         addRail(railButton(if (compactRail) "⚙" else "⚙   Settings", desc = "Settings") { showSettings() })
+        if (!compactRail && channels.isNotEmpty()) {
+            rail.addView(label("Subscriptions", 15f, "#AAAAAA", true).apply {
+                setPadding(dp(18), dp(22), 0, dp(8))
+            })
+            channels.take(7).forEach { channel ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(14), dp(5), dp(8), dp(5))
+                }
+                row.addView(avatar(channel.name, 34))
+                row.addView(label("  " + channel.name, 15f, "#FFFFFF").apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                rail.addView(row)
+            }
+        }
         homeRailButtons = railButtons
         if (!portrait) root.addView(rail)
 
@@ -884,7 +923,7 @@ class MainActivity : AppCompatActivity() {
                 background = rounded("#FF0000", 8)
                 layoutParams = LinearLayout.LayoutParams(dp(42), dp(30))
             })
-            topBar.addView(label(" Kids English", 20f, "#FFFFFF", true).apply {
+            topBar.addView(label(" Kids English", 19f, "#FFFFFF", true).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
             topBar.addView(Button(this).apply {
@@ -948,14 +987,56 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { searchVideos(searchField.text.toString()) }
         })
         searchRow.addView(Button(this).apply {
-            text = "⚙"
-            textSize = 24f
+            text = "🎤"
+            textSize = 20f
+            contentDescription = "Voice search"
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
-            focusable(this, "#272727", "#3D3D3D", 26)
-            setOnClickListener { showSettings() }
+            focusable(this, "#181818", "#3D3D3D", 26)
+            setOnClickListener { searchField.requestFocusFromTouch() }
+        })
+        searchRow.addView(avatar("Kids English", 44).apply {
+            (layoutParams as LinearLayout.LayoutParams).setMargins(dp(14), 0, dp(4), 0)
         })
         main.addView(searchRow)
+
+        // YouTube filter chips: All + only the selected channels.
+        val chipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, dp(6))
+        }
+        val chips = mutableListOf<Button>()
+        fun chip(text: String, selected: Boolean, action: () -> Unit): Button = Button(this).apply {
+            this.text = text
+            contentDescription = text
+            textSize = 15f
+            isAllCaps = false
+            setTextColor(if (selected) Color.BLACK else Color.WHITE)
+            setPadding(dp(16), 0, dp(16), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+            ).apply { setMargins(0, 0, dp(10), 0) }
+            focusable(this, if (selected) "#FFFFFF" else "#272727", if (selected) "#FFFFFF" else "#3D3D3D", 10)
+            setOnClickListener { action() }
+            chips += this
+            chipRow.addView(this)
+        }
+        chip("All", selectedChannel == -1) { selectedChannel = -1; showHome() }
+        channels.forEachIndexed { index, channel ->
+            chip(channel.name, selectedChannel == index) { selectedChannel = index; showHome() }
+        }
+        chips.forEach { it.id = View.generateViewId() }
+        chips.forEachIndexed { index, button ->
+            button.nextFocusLeftId = chips.getOrNull(index - 1)?.id ?: button.id
+            button.nextFocusRightId = chips.getOrNull(index + 1)?.id ?: button.id
+            button.nextFocusUpId = searchField.id
+        }
+        main.addView(HorizontalScrollView(this).apply {
+            isFocusable = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            isHorizontalScrollBarEnabled = false
+            addView(chipRow)
+        })
 
         if (status.isNotBlank()) {
             main.addView(label(status, 20f, "#AAAAAA").apply {
@@ -967,7 +1048,7 @@ class MainActivity : AppCompatActivity() {
         // Lightweight recycled grid, like YouTube. Only visible cards exist.
         val columns = when {
             portrait -> 1
-            isTelevision() -> 3
+            isTelevision() -> 4
             else -> 2
         }
         val adapter = VideoAdapter(visibleVideos().toMutableList())
@@ -1022,7 +1103,7 @@ class MainActivity : AppCompatActivity() {
             button.nextFocusRightId = recycler.id
             button.nextFocusLeftId = button.id
         }
-        searchField.nextFocusLeftId = homeRailButtons.firstOrNull()?.id ?: searchField.id
+        searchField.nextFocusLeftId = homeRailButtons.getOrNull(1)?.id ?: searchField.id
         searchField.nextFocusDownId = recycler.id
         setContentView(root)
         if (!portrait) {
@@ -1037,7 +1118,9 @@ class MainActivity : AppCompatActivity() {
             val card: LinearLayout,
             val thumb: ImageView,
             val title: TextView,
-            val meta: TextView
+            val meta: TextView,
+            val badge: TextView,
+            val avatarView: TextView
         ) : RecyclerView.ViewHolder(card)
 
         fun submit(newItems: List<Video>) {
@@ -1057,45 +1140,81 @@ class MainActivity : AppCompatActivity() {
             val thumb = ImageView(this@MainActivity).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setBackgroundColor(Color.parseColor("#272727"))
-                layoutParams = LinearLayout.LayoutParams(
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, dp(12).toFloat())
+                    }
+                }
+                clipToOutline = true
+                layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(if (isPortrait()) 210 else 150)
+                    dp(if (isPortrait()) 210 else 132)
                 )
             }
-            val title = label("", 16f, "#FFFFFF", true).apply {
+            val badge = label("", 12f, "#FFFFFF", true).apply {
+                setPadding(dp(6), dp(2), dp(6), dp(2))
+                background = rounded("#CC000000", 6)
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.END
+                ).apply { setMargins(0, 0, dp(8), dp(8)) }
+            }
+            val thumbWrap = FrameLayout(this@MainActivity).apply {
+                addView(thumb)
+                addView(badge)
+            }
+            val title = label("", 15f, "#FFFFFF", true).apply {
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, dp(9), 0, dp(3))
             }
             val meta = label("", 13f, "#AAAAAA").apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
-            val card = LinearLayout(this@MainActivity).apply {
+            val avatarView = avatar("?", 36)
+            val textCol = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(7), dp(7), dp(7), dp(10))
-                layoutParams = RecyclerView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(dp(7), dp(7), dp(7), dp(7)) }
-                isClickable = true
-                focusable(this, "#0F0F0F", "#272727", 14)
-                addView(thumb)
+                setPadding(dp(10), 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 addView(title)
                 addView(meta)
             }
-            return Holder(card, thumb, title, meta)
+            val below = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(10), 0, 0)
+                addView(avatarView)
+                addView(textCol)
+            }
+            val card = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(6), dp(6), dp(6), dp(10))
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(dp(6), dp(6), dp(6), dp(10)) }
+                isClickable = true
+                focusable(this, "#0F0F0F", "#272727", 14)
+                addView(thumbWrap)
+                addView(below)
+            }
+            return Holder(card, thumb, title, meta, badge, avatarView)
         }
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val video = items[position]
             holder.card.tag = video.id
+            holder.card.contentDescription = video.title
             holder.title.text = video.title
             holder.meta.text = "${video.channel}  •  ${prettyDate(video.publishedAt)}"
+            holder.badge.text = durationLabel(video.durationSeconds)
+            holder.badge.visibility = if (video.durationSeconds > 0) View.VISIBLE else View.GONE
+            val fresh = avatar(video.channel, 36)
+            holder.avatarView.text = fresh.text
+            holder.avatarView.background = fresh.background
             holder.card.setOnClickListener { showPlayer(video) }
-            val cols = if (isTelevision()) 3 else if (isPortrait()) 1 else 2
+            val cols = if (isTelevision()) 4 else if (isPortrait()) 1 else 2
             if (position % cols == 0) {
-                homeRailButtons.firstOrNull()?.let { holder.card.nextFocusLeftId = it.id }
+                homeRailButtons.getOrNull(1)?.let { holder.card.nextFocusLeftId = it.id }
             }
             if (position < cols) {
                 homeSearchField?.let { holder.card.nextFocusUpId = it.id }
@@ -1124,7 +1243,7 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
             setPadding(dp(28), dp(24), dp(28), dp(24))
         }
-        column.addView(label("⚙  Settings", 32f, "#FFFFFF", true))
+        column.addView(label("Settings", 32f, "#FFFFFF", true))
         column.addView(label(
             "Videos and search come only from selected channels below. Add a channel by @handle, YouTube channel link, channel ID, or channel name.",
             16f, "#AAAAAA"
@@ -1171,7 +1290,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { addChannelFromInput(input.text.toString()) }
         })
         column.addView(inputRow)
-        column.addView(label("Selected channels (${channels.size})", 22f, "#FFFFFF", true).apply {
+        column.addView(label("Selected channels (${channels.size}) — videos only from these", 22f, "#FFFFFF", true).apply {
             setPadding(0, dp(26), 0, dp(10))
         })
         if (channels.isEmpty()) {
@@ -1187,8 +1306,9 @@ class MainActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { setMargins(0, dp(5), 0, dp(5)) }
             }
+            row.addView(avatar(channel.name, 52))
             row.addView(label(
-                "${channel.name}\n${channel.handle}", 17f, "#FFFFFF", true
+                "  ${channel.name}\n  ${channel.handle}  •  Selected", 17f, "#FFFFFF", true
             ).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
@@ -1288,33 +1408,79 @@ class MainActivity : AppCompatActivity() {
     private fun showChannels() {
         showingChannels = true
         showingPlayer = false
+        showingSettings = false
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0F0F0F"))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setPadding(dp(48), dp(32), dp(48), dp(32))
         }
-        column.addView(label("Channels", 30f, "#FFFFFF", true).apply {
-            setPadding(0, 0, 0, dp(16))
-        })
-        val channelButtons = mutableListOf<Button>()
-        channelButtons += railButton("⌂   All channels", selectedChannel == -1) {
+        column.addView(label("Subscriptions", 32f, "#FFFFFF", true))
+        column.addView(label(
+            "Only videos from these selected channels appear in Home and Search. Manage them in Settings.",
+            16f, "#AAAAAA"
+        ).apply { setPadding(0, dp(8), 0, dp(20)) })
+        val rows = mutableListOf<View>()
+        fun channelRow(name: String, sub: String, selected: Boolean, action: () -> Unit): View {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                contentDescription = name
+                setPadding(dp(18), dp(10), dp(18), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
+                ).apply { setMargins(0, dp(4), 0, dp(4)) }
+                focusable(this, if (selected) "#272727" else "#0F0F0F", "#3D3D3D", 14)
+                setOnClickListener { action() }
+            }
+            row.addView(avatar(name, 56))
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(label(name, 19f, "#FFFFFF", true).apply {
+                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                })
+                addView(label(sub, 14f, "#AAAAAA").apply {
+                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                })
+            }
+            row.addView(texts)
+            row.addView(label(if (selected) "✓ Selected" else "›", 16f, "#FFFFFF", true).apply {
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                background = rounded(if (selected) "#272727" else "#0F0F0F", 20)
+            })
+            rows += row
+            column.addView(row)
+            return row
+        }
+        channelRow("All channels", "Videos from every selected channel", selectedChannel == -1) {
             selectedChannel = -1
             showHome()
         }
         channels.forEachIndexed { index, channel ->
-            channelButtons += railButton("${channel.name.firstOrNull() ?: '?'}   ${channel.name}", selectedChannel == index) {
+            channelRow(channel.name, channel.handle.ifBlank { "Selected channel" }, selectedChannel == index) {
                 selectedChannel = index
                 showHome()
             }
         }
-        channelButtons.forEach { it.id = View.generateViewId(); column.addView(it) }
-        channelButtons.forEachIndexed { index, button ->
-            button.nextFocusUpId = channelButtons.getOrNull(index - 1)?.id ?: button.id
-            button.nextFocusDownId = channelButtons.getOrNull(index + 1)?.id ?: button.id
+        if (channels.isEmpty()) {
+            column.addView(label("No channels selected. Add channels in Settings.", 17f, "#AAAAAA"))
         }
-        channelButtons.forEach { it.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) } }
-        setContentView(column)
-        window.decorView.postDelayed({ channelButtons.firstOrNull()?.requestFocus() }, 400)
+        rows.forEach { it.id = View.generateViewId() }
+        rows.forEachIndexed { index, row ->
+            row.nextFocusUpId = rows.getOrNull(index - 1)?.id ?: row.id
+            row.nextFocusDownId = rows.getOrNull(index + 1)?.id ?: row.id
+            row.nextFocusLeftId = row.id
+            row.nextFocusRightId = row.id
+        }
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#0F0F0F"))
+            isFocusable = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            addView(column)
+        })
+        window.decorView.postDelayed({ rows.firstOrNull()?.requestFocus() }, 400)
     }
 
     private fun showPlayer(video: Video) {
@@ -1379,10 +1545,10 @@ class MainActivity : AppCompatActivity() {
                 textSize = 14f
                 isAllCaps = false
                 setTextColor(Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams(dp(72), dp(60)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(118), dp(56)).apply {
                     setMargins(dp(6), dp(6), dp(6), dp(6))
                 }
-                focusable(this, "#272727", "#FF0000", 12)
+                focusable(this, "#272727", "#FF0000", 28)
                 setOnClickListener { action() }
             }
             val morePanel = ScrollView(this).apply {
@@ -1399,23 +1565,50 @@ class MainActivity : AppCompatActivity() {
             moreColumn.addView(label("More videos", 26f, "#FFFFFF", true).apply {
                 setPadding(dp(8), 0, 0, dp(14))
             })
-            val moreButtons = mutableListOf<Button>()
+            val moreButtons = mutableListOf<View>()
             visibleVideos().filter { it.id != video.id }.take(30).forEach { item ->
-                val b = Button(this).apply {
-                    text = "${item.title}\n${item.channel}"
-                    textSize = 16f
-                    isAllCaps = false
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    setTextColor(Color.WHITE)
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(84)).apply {
-                        setMargins(0, dp(4), 0, dp(4))
+                val thumb = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(Color.parseColor("#272727"))
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: android.graphics.Outline) {
+                            outline.setRoundRect(0, 0, view.width, view.height, dp(10).toFloat())
+                        }
                     }
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                    focusable(this, "#1A1A1A", "#3D3D3D", 10)
-                    setOnClickListener { showPlayer(item) }
+                    clipToOutline = true
+                    layoutParams = LinearLayout.LayoutParams(dp(168), dp(94))
                 }
-                moreButtons += b
-                moreColumn.addView(b)
+                loadImage(thumb, item.thumbnail)
+                val texts = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(4), 0, 0)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(label(item.title, 16f, "#FFFFFF", true).apply {
+                        maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                    })
+                    addView(label("${item.channel}  •  ${prettyDate(item.publishedAt)}", 13f, "#AAAAAA").apply {
+                        maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                        setPadding(0, dp(6), 0, 0)
+                    })
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    isClickable = true
+                    tag = item.title
+                    contentDescription = item.title
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(0, dp(4), 0, dp(4)) }
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                    focusable(this, "#0F0F0F", "#272727", 12)
+                    setOnClickListener { showPlayer(item) }
+                    addView(thumb)
+                    addView(texts)
+                }
+                moreButtons += row
+                moreColumn.addView(row)
             }
             moreButtons.forEach { it.id = View.generateViewId() }
             moreButtons.forEachIndexed { index, button ->
@@ -1429,16 +1622,53 @@ class MainActivity : AppCompatActivity() {
             playerMoreButtons = moreButtons
 
             val controls = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
+                orientation = LinearLayout.VERTICAL
                 visibility = View.GONE
-                setBackgroundColor(Color.parseColor("#CC000000"))
-                setPadding(dp(16), dp(10), dp(16), dp(10))
+                setBackgroundColor(Color.parseColor("#B3000000"))
+                setPadding(dp(48), dp(22), dp(48), dp(26))
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                ).apply { bottomMargin = dp(28) }
+                )
             }
+            controls.addView(label(video.title, 24f, "#FFFFFF", true).apply {
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            })
+            val channelRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(12), 0, dp(16))
+                addView(avatar(video.channel, 44))
+                addView(label("  ${video.channel}", 17f, "#FFFFFF", true))
+                addView(label("   ✓ Selected channel", 14f, "#AAAAAA"))
+            }
+            controls.addView(channelRow)
+            val progress = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(14)
+                ).apply { setMargins(0, 0, 0, dp(14)) }
+                addView(View(this@MainActivity).apply {
+                    setBackgroundColor(Color.parseColor("#666666"))
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(4), Gravity.CENTER_VERTICAL
+                    )
+                })
+                addView(View(this@MainActivity).apply {
+                    setBackgroundColor(Color.parseColor("#FF0000"))
+                    layoutParams = FrameLayout.LayoutParams(dp(180), dp(4), Gravity.CENTER_VERTICAL)
+                })
+                addView(View(this@MainActivity).apply {
+                    background = rounded("#FF0000", 7)
+                    layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER_VERTICAL)
+                        .apply { leftMargin = dp(173) }
+                })
+            }
+            controls.addView(progress)
+            val controlsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            controls.addView(controlsRow)
             lateinit var playButton: Button
             playButton = controlButton("⏸ Pause") {
                 togglePlayer()
@@ -1462,7 +1692,7 @@ class MainActivity : AppCompatActivity() {
                     morePanel.postDelayed({ moreButtons.firstOrNull()?.requestFocusFromTouch() }, 300)
                 }
             )
-            controlButtons.forEach { it.id = View.generateViewId(); controls.addView(it) }
+            controlButtons.forEach { it.id = View.generateViewId(); controlsRow.addView(it) }
             controlButtons.forEachIndexed { index, button ->
                 button.nextFocusLeftId = controlButtons.getOrNull(index - 1)?.id ?: button.id
                 button.nextFocusRightId = controlButtons.getOrNull(index + 1)?.id ?: button.id
@@ -1495,7 +1725,7 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             setBackgroundColor(Color.parseColor("#0F0F0F"))
-            setPadding(dp(28), dp(24), dp(28), dp(24))
+            setPadding(dp(16), dp(14), dp(16), dp(24))
         }
 
         val left = LinearLayout(this).apply {
@@ -1527,13 +1757,46 @@ class MainActivity : AppCompatActivity() {
             isFocusableInTouchMode = false
         }
         playerWebView = webView
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
+            addView(label("▶", 16f, "#FFFFFF", true).apply {
+                gravity = Gravity.CENTER
+                background = rounded("#FF0000", 7)
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(28))
+            })
+            addView(label(" Kids English", 19f, "#FFFFFF", true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(label("⌕", 24f, "#FFFFFF"))
+            addView(avatar("Kids English", 36).apply {
+                (layoutParams as LinearLayout.LayoutParams).setMargins(dp(16), 0, 0, 0)
+            })
+        }
+        left.addView(topBar)
         left.addView(webView)
-        left.addView(label(video.title, 24f, "#FFFFFF", true).apply {
+        left.addView(label(video.title, 20f, "#FFFFFF", true).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(16), 0, dp(6))
+            setPadding(0, dp(14), 0, dp(6))
         })
-        left.addView(label("${video.channel}  •  ${prettyDate(video.publishedAt)}", 16f, "#AAAAAA"))
+        left.addView(label("${prettyDate(video.publishedAt)}  •  Selected channels only", 14f, "#AAAAAA"))
+        val channelRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(14), 0, dp(4))
+            addView(avatar(video.channel, 42))
+            addView(label("  ${video.channel}", 16f, "#FFFFFF", true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            })
+            addView(label("✓ Selected", 14f, "#000000", true).apply {
+                setPadding(dp(16), dp(9), dp(16), dp(9))
+                background = rounded("#FFFFFF", 20)
+            })
+        }
+        left.addView(channelRow)
         left.addView(Button(this).apply {
             text = "Open in YouTube app"
             textSize = 17f
@@ -1545,7 +1808,40 @@ class MainActivity : AppCompatActivity() {
             focusable(this, "#272727", "#3D3D3D", 26)
             setOnClickListener { openInYouTube(video) }
         })
-        root.addView(left)
+        left.addView(label("More videos", 18f, "#FFFFFF", true).apply {
+            setPadding(0, dp(24), 0, dp(8))
+        })
+        visibleVideos().filter { it.id != video.id }.take(15).forEach { item ->
+            val thumb = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(Color.parseColor("#272727"))
+                layoutParams = LinearLayout.LayoutParams(dp(150), dp(84))
+            }
+            loadImage(thumb, item.thumbnail)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isClickable = true
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                focusable(this, "#0F0F0F", "#272727", 12)
+                setOnClickListener { showPlayer(item) }
+                addView(thumb)
+                val texts = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, 0, 0)
+                    addView(label(item.title, 15f, "#FFFFFF", true).apply {
+                        maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                    })
+                    addView(label("${item.channel}  •  ${prettyDate(item.publishedAt)}", 13f, "#AAAAAA"))
+                }
+                addView(texts)
+            }
+            left.addView(row)
+        }
+        root.addView(ScrollView(this).apply {
+            isFocusable = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            addView(left)
+        })
 
         setContentView(root)
         root.requestFocus()
