@@ -102,7 +102,7 @@ jobs:
           # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
           key(23,8); print('AUDIT after-ok focused=',repr(focused()))
           time.sleep(2)
-          key(23,2); expect('player-progress','Playback bar')
+          print('AUDIT windowfocus=',subprocess.check_output(['adb','shell','dumpsys','window','windows']).decode('utf-8','ignore')[-2000:]); key(23,2); expect('player-progress','Playback bar')
           key(22); print('AUDIT player-scrub focused=',repr(focused()))
           key(20); expect('player-controls','Pause')
           key(22); expect('player-right','+10s')
