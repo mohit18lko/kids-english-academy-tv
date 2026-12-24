@@ -429,7 +429,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (showingPlayer && event.action == KeyEvent.ACTION_DOWN) {
-            playerRoot?.contentDescription = "Player key ${event.keyCode}"
+            window.decorView.contentDescription = "Player key ${event.keyCode}"; currentFocus?.contentDescription = "Player key ${event.keyCode}"
             val moreOpen = playerMorePanel?.visibility == View.VISIBLE
             val controlsOpen = playerControls?.visibility == View.VISIBLE
             if (moreOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
