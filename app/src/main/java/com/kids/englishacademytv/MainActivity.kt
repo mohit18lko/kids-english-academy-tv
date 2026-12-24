@@ -281,7 +281,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun focusView(view: View?) {
         if (view == null) return
-        view.post { view.requestFocusFromTouch() }
+        view.post {
+            currentFocus?.clearFocus()
+            view.requestFocus()
+            view.requestFocusFromTouch()
+        }
+        view.postDelayed({
+            if (!view.isFocused) {
+                currentFocus?.clearFocus()
+                view.requestFocus()
+            }
+        }, 350)
     }
 
     private fun focusGrid(index: Int) {
@@ -1277,6 +1287,7 @@ class MainActivity : AppCompatActivity() {
         // YouTube filter chips: All + only the selected channels.
         val chipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setPadding(0, dp(14), 0, dp(6))
         }
         val chips = mutableListOf<Button>()
@@ -1298,7 +1309,7 @@ class MainActivity : AppCompatActivity() {
             chips += this
             chipRow.addView(this)
         }
-        chip("All", selectedChannel == -1) { selectedChannel = -1; showHome() }
+        chip("All videos", selectedChannel == -1) { selectedChannel = -1; showHome() }
         channels.forEachIndexed { index, channel ->
             chip(channel.name, selectedChannel == index) { selectedChannel = index; showHome() }
         }
