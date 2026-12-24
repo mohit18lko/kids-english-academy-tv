@@ -412,6 +412,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK &&
+            (showingSettings || showingChannels || showingPlayer)) {
+            onBackPressed()
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode != KeyEvent.KEYCODE_BACK) {
             if (showingChannels) {
                 if (handleListKey(event.keyCode, channelRowViews, channelRowIndex) { channelRowIndex = it }) return true
