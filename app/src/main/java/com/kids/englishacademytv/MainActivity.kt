@@ -1924,6 +1924,7 @@ View.SYSTEM_UI_FLAG_FULLSCREEN
             playerMoreButtons = moreButtons
 
             val controls = LinearLayout(this).apply {
+                visibility = View.GONE
                 orientation = LinearLayout.VERTICAL
                 visibility = View.GONE
                 setBackgroundColor(Color.parseColor("#B3000000"))
@@ -2035,8 +2036,7 @@ View.SYSTEM_UI_FLAG_FULLSCREEN
             }
             playerRoot = rootFrame
             setContentView(rootFrame)
-            rootFrame.requestFocus()
-            showPlayerControls()
+rootFrame.requestFocus()
             return
         }
         val portrait = isPortrait()
