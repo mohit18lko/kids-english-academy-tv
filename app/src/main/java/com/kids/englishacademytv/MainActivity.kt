@@ -334,9 +334,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> { focusChip(homeChipIndex + 1); return true }
                 KeyEvent.KEYCODE_DPAD_DOWN -> { focusGrid(0); return true }
-                KeyEvent.KEYCODE_DPAD_UP -> {
-                    homeZone = "search"; focusView(homeSearchField); return true
-                }
+                KeyEvent.KEYCODE_DPAD_UP -> { focusRail(0); return true }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                     homeChipButtons.getOrNull(homeChipIndex)?.performClick(); return true
                 }
@@ -1123,6 +1121,9 @@ class MainActivity : AppCompatActivity() {
         val railButtons = mutableListOf<Button>()
         fun addRail(button: Button) { railButtons += button; rail.addView(button) }
         addRail(railButton(if (compactRail) "⌕" else "⌕   Search", desc = "Search") {
+            homeZone = "search"
+            homeSearchField?.isFocusable = true
+            homeSearchField?.isFocusableInTouchMode = true
             homeSearchField?.requestFocusFromTouch()
         })
         addRail(railButton(if (compactRail) "⌂" else "⌂   Home", selectedChannel == -1, "Home") {
@@ -1228,9 +1229,8 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(22), dp(10), dp(22), dp(10))
             layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f)
             background = rounded("#121212", 26, "#303030")
-            isFocusable = true
-                isFocusableInTouchMode = true
-            isFocusableInTouchMode = true
+            isFocusable = false
+            isFocusableInTouchMode = false
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -1281,6 +1281,7 @@ class MainActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(if (selected) Color.BLACK else Color.WHITE)
             setPadding(dp(12), 0, dp(12), 0)
+            minWidth = dp(72)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
             ).apply { setMargins(0, 0, dp(10), 0) }
@@ -1382,11 +1383,8 @@ class MainActivity : AppCompatActivity() {
             homeGridIndex = 0
             homeRailIndex = 1
             homeChipIndex = selectedChannel + 1
-            recycler.postDelayed({
-                homeZone = "grid"
-                homeGridIndex = 0
-                recycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocusFromTouch()
-            }, 600)
+            recycler.postDelayed({ focusGrid(0) }, 800)
+            recycler.postDelayed({ if (homeZone == "grid") focusGrid(homeGridIndex) }, 2200)
         }
     }
 
