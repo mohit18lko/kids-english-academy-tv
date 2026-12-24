@@ -565,6 +565,9 @@ class MainActivity : AppCompatActivity() {
         playerControlIndex = 2
         playerProgressFocus = true
         playerControls?.visibility = View.VISIBLE
+        playerControls?.alpha = 1f
+        playerControls?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        playerControls?.bringToFront()
         playerRoot?.contentDescription = "Player controls open"
         refreshPlayerSelection()
         updatePlayerProgress()
