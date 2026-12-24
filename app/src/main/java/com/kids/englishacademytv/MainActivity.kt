@@ -102,6 +102,7 @@ class MainActivity : AppCompatActivity() {
     private var homeGridIndex = 0
     private var homeRailIndex = 1
     private var homeChipIndex = 0
+    private var homeNavTouched = false
     private var channelRowViews: List<View> = emptyList()
     private var channelRowIndex = 0
     private var settingsControlViews: List<View> = emptyList()
@@ -317,6 +318,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleHomeKey(keyCode: Int): Boolean {
+        homeNavTouched = true
         val cols = homeColumns()
         when (homeZone) {
             "rail" -> when (keyCode) {
@@ -1383,8 +1385,10 @@ class MainActivity : AppCompatActivity() {
             homeGridIndex = 0
             homeRailIndex = 1
             homeChipIndex = selectedChannel + 1
-            recycler.postDelayed({ focusGrid(0) }, 800)
-            recycler.postDelayed({ if (homeZone == "grid") focusGrid(homeGridIndex) }, 2200)
+            homeNavTouched = false
+            recycler.postDelayed({ if (!homeNavTouched) focusGrid(0) }, 800)
+            recycler.postDelayed({ if (!homeNavTouched) focusGrid(0) }, 2200)
+            recycler.postDelayed({ if (!homeNavTouched) focusGrid(0) }, 4000)
         }
     }
 
