@@ -401,7 +401,7 @@ class MainActivity : AppCompatActivity() {
                 // Let typing work in the Add-channel field.
                 if (currentFocus !is EditText &&
                     handleListKey(event.keyCode, settingsControlViews, settingsControlIndex) { settingsControlIndex = it }) return true
-            } else if (!showingPlayer && !isPortrait()) {
+            } else if (!showingPlayer) {
                 if (handleHomeKey(event.keyCode)) return true
             }
         }
@@ -1378,7 +1378,7 @@ class MainActivity : AppCompatActivity() {
         searchField.nextFocusLeftId = homeRailButtons.getOrNull(1)?.id ?: searchField.id
         searchField.nextFocusDownId = recycler.id
         setContentView(root)
-        if (!portrait) {
+        if (true) {
             homeZone = "grid"
             homeGridIndex = 0
             homeRailIndex = 1
