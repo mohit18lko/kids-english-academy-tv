@@ -1925,9 +1925,7 @@ View.SYSTEM_UI_FLAG_FULLSCREEN
             playerMoreButtons = moreButtons
 
             val controls = LinearLayout(this).apply {
-                visibility = View.GONE
                 orientation = LinearLayout.VERTICAL
-                visibility = View.GONE
                 setBackgroundColor(Color.parseColor("#B3000000"))
                 setPadding(dp(48), dp(22), dp(48), dp(26))
                 layoutParams = FrameLayout.LayoutParams(
@@ -1959,6 +1957,7 @@ View.SYSTEM_UI_FLAG_FULLSCREEN
                 isFocusable = true
                 isFocusableInTouchMode = true
                 contentDescription = "Playback bar"
+                isSelected = true
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(28)
                 ).apply { setMargins(0, 0, 0, dp(6)) }
