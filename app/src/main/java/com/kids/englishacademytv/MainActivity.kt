@@ -558,7 +558,7 @@ class MainActivity : AppCompatActivity() {
         )
         playerProgressBar?.contentDescription =
             "Playback bar ${durationLabel(playerCurrentSeconds)} of ${durationLabel(duration)}"
-        playerProgressBar?.isSelected = playerProgressFocus && playerControls?.visibility == View.VISIBLE
+        playerProgressBar?.isSelected = playerProgressFocus
     }
 
     private fun showPlayerControls() {
