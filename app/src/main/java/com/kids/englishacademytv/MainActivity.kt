@@ -411,6 +411,18 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (playerRoot != null && (keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
+            showingPlayer = true
+            if (playerControls?.visibility != View.VISIBLE) {
+                showPlayerControls()
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && playerRoot != null &&
             (currentFocus == playerRoot || currentFocus == playerWebView)) {
