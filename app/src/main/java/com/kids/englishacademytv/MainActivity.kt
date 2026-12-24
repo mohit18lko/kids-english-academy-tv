@@ -1040,6 +1040,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 18f
             isAllCaps = false
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             setTextColor(Color.WHITE)
             setPadding(dp(18), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(
@@ -1288,6 +1289,7 @@ class MainActivity : AppCompatActivity() {
         val chipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             setPadding(0, dp(14), 0, dp(6))
         }
         val chips = mutableListOf<Button>()
