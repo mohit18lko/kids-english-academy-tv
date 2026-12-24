@@ -72,7 +72,7 @@ jobs:
               if needle.lower() not in f.lower():
                   subprocess.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True)
                   xml=subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']).decode('utf-8','ignore')
-                  print('AUDIT-DIAG texts=',[n.get('text') for n in ET.fromstring(xml).iter('node') if n.get('text')][:40])
+                  print('AUDIT-DIAG nodes=',[(n.get('text'),n.get('content-desc'),n.get('bounds'),n.get('focused'),n.get('selected')) for n in ET.fromstring(xml).iter('node') if n.get('text') or n.get('content-desc')][:60])
               assert needle.lower() in f.lower(), f'{label}: expected {needle!r} in focused {f!r}'
           # Chips below search: Up from grid to All, Right to Alphablocks, Down to grid
           key(19,2); expect('chip-all','All')
