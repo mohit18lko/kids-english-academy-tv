@@ -2036,6 +2036,7 @@ View.SYSTEM_UI_FLAG_FULLSCREEN
             playerRoot = rootFrame
             setContentView(rootFrame)
             rootFrame.requestFocus()
+            showPlayerControls()
             return
         }
         val portrait = isPortrait()
