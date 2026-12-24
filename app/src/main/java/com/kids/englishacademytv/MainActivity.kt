@@ -318,6 +318,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleHomeKey(keyCode: Int): Boolean {
+        if (!homeNavTouched) {
+            // First remote key always starts from the video grid, wherever
+            // Android initially placed focus.
+            homeZone = "grid"
+            homeGridIndex = 0
+        }
         homeNavTouched = true
         val cols = homeColumns()
         when (homeZone) {
