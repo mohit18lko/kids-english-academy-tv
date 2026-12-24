@@ -1156,6 +1156,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         homeRailButtons = railButtons
+        railButtons.forEachIndexed { index, button ->
+            val existing = button.onFocusChangeListener
+            button.setOnFocusChangeListener { v, hasFocus ->
+                existing?.onFocusChange(v, hasFocus)
+                if (hasFocus) { homeZone = "rail"; homeRailIndex = index }
+            }
+        }
         if (!portrait) root.addView(rail)
 
         // Main column.
@@ -1268,12 +1275,14 @@ class MainActivity : AppCompatActivity() {
         fun chip(text: String, selected: Boolean, action: () -> Unit): Button = Button(this).apply {
             this.text = text
             contentDescription = text
-            textSize = 15f
+            textSize = 13f
             isAllCaps = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(if (selected) Color.BLACK else Color.WHITE)
-            setPadding(dp(16), 0, dp(16), 0)
+            setPadding(dp(12), 0, dp(12), 0)
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
             ).apply { setMargins(0, 0, dp(10), 0) }
             focusable(this, if (selected) "#FFFFFF" else "#272727", if (selected) "#FFFFFF" else "#3D3D3D", 10)
             setOnClickListener { action() }
@@ -1291,12 +1300,14 @@ class MainActivity : AppCompatActivity() {
             button.nextFocusUpId = searchField.id
         }
         homeChipButtons = chips
-        main.addView(HorizontalScrollView(this).apply {
-            isFocusable = false
-            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-            isHorizontalScrollBarEnabled = false
-            addView(chipRow)
-        })
+        chips.forEachIndexed { index, button ->
+            val existing = button.onFocusChangeListener
+            button.setOnFocusChangeListener { v, hasFocus ->
+                existing?.onFocusChange(v, hasFocus)
+                if (hasFocus) { homeZone = "chips"; homeChipIndex = index }
+            }
+        }
+        main.addView(chipRow)
 
         if (status.isNotBlank()) {
             main.addView(label(status, 20f, "#AAAAAA").apply {
@@ -1372,8 +1383,10 @@ class MainActivity : AppCompatActivity() {
             homeRailIndex = 1
             homeChipIndex = selectedChannel + 1
             recycler.postDelayed({
+                homeZone = "grid"
+                homeGridIndex = 0
                 recycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocusFromTouch()
-            }, 250)
+            }, 600)
         }
     }
 
@@ -1478,6 +1491,11 @@ class MainActivity : AppCompatActivity() {
             holder.avatarView.text = fresh.text
             holder.avatarView.background = fresh.background
             holder.card.setOnClickListener { showPlayer(video) }
+            val cardExisting = holder.card.onFocusChangeListener
+            holder.card.setOnFocusChangeListener { v, hasFocus ->
+                cardExisting?.onFocusChange(v, hasFocus)
+                if (hasFocus) { homeZone = "grid"; homeGridIndex = position }
+            }
             val cols = if (isTelevision()) 4 else if (isPortrait()) 1 else 2
             if (position % cols == 0) {
                 homeRailButtons.getOrNull(1)?.let { holder.card.nextFocusLeftId = it.id }
