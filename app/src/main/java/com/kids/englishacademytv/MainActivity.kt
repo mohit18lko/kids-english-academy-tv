@@ -412,8 +412,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && showingPlayer) {
-            currentFocus?.contentDescription = "Key ${event.keyCode} player=$showingPlayer settings=$showingSettings channels=$showingChannels"
+        if (event.action == KeyEvent.ACTION_DOWN && playerRoot != null &&
+            (currentFocus == playerRoot || currentFocus == playerWebView)) {
+            showingPlayer = true
         }
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK &&
             (showingSettings || showingChannels || showingPlayer)) {
@@ -432,7 +433,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (showingPlayer && event.action == KeyEvent.ACTION_DOWN) {
-            window.decorView.contentDescription = "Player key ${event.keyCode}"; currentFocus?.contentDescription = "Player key ${event.keyCode}"
             val moreOpen = playerMorePanel?.visibility == View.VISIBLE
             val controlsOpen = playerControls?.visibility == View.VISIBLE
             if (moreOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
