@@ -504,7 +504,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
                     KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                        togglePlayer(); showPlayerControls(); return true
+                        showPlayerControls(); togglePlayer(); return true
                     }
                     KeyEvent.KEYCODE_MEDIA_PLAY -> {
                         playerPlaying = true
