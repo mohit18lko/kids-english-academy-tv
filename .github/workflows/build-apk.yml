@@ -101,7 +101,7 @@ jobs:
           key(20,1); print('AUDIT after-down focused=',repr(focused()))
           # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
           key(23,8); print('AUDIT after-ok focused=',repr(focused()))
-          key(23,2)  # dismiss fullscreen Got it dialog if present
+          subprocess.run(['adb','shell','input','tap','1650','700']); time.sleep(2)  # tap Got it if present
           key(20,2); expect('player-progress','Playback bar')
           key(22); print('AUDIT player-scrub focused=',repr(focused()))
           key(20); expect('player-controls','Pause')
@@ -112,7 +112,7 @@ jobs:
           expect('more-panel-selected','SELECTED')
           key(20); expect('more-panel-down','SELECTED')
           key(23,5)  # OK opens second More video
-          key(23,2)  # dismiss Got it if present
+          subprocess.run(['adb','shell','input','tap','1650','700']); time.sleep(2)  # tap Got it if present
           key(20,2); expect('more-second-progress','Playback bar')
           key(20); expect('more-second-controls','Pause')
           key(4,1)  # hide controls
