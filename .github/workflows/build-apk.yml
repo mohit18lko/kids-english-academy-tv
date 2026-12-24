@@ -102,7 +102,7 @@ jobs:
           # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
           key(23,8); print('AUDIT after-ok focused=',repr(focused()))
           time.sleep(2)
-          print('AUDIT logcat=',[l for l in subprocess.check_output(['adb','logcat','-d']).decode('utf-8','ignore').splitlines() if 'FATAL' in l or 'AndroidRuntime' in l or 'kids.english' in l][-30:]); key(23,2); expect('player-progress','Playback bar')
+          print('AUDIT logcat=',[l for l in subprocess.check_output(['adb','logcat','-d']).decode('utf-8','ignore').splitlines() if 'FATAL' in l or 'AndroidRuntime' in l or 'kids.english' in l][-30:]); expect('player-progress','Playback bar')
           print('AUDIT ALL NAVIGATION CHECKS PASSED')
           PYEOF
 
@@ -119,13 +119,13 @@ jobs:
             adb uninstall com.kids.englishacademytv || true
             adb install app/build/outputs/apk/release/app-release.apk
             adb shell am start -n com.kids.englishacademytv/com.kids.englishacademytv.MainActivity
-            sleep 25
+            sleep 12
             adb exec-out screencap -p > /tmp/screen.png
             python3 -m pip install --quiet pillow
             python3 -c "from PIL import Image; im=Image.open('/tmp/screen.png').convert('RGB'); print('portrait',im.size); assert im.height>im.width"
             adb shell settings put system accelerometer_rotation 0
             adb shell settings put system user_rotation 1
-            sleep 30
+            sleep 15
             python3 /tmp/audit.py
             adb exec-out screencap -p > /tmp/final.png
             python3 -c "from PIL import Image; im=Image.open('/tmp/final.png').convert('RGB'); px=list(im.resize((160,90)).getdata()); ratio=sum(1 for r,g,b in px if r+g+b>60)/len(px); print('final non-black',ratio); assert ratio>0.03"
