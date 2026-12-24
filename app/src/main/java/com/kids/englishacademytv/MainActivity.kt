@@ -335,6 +335,9 @@ class MainActivity : AppCompatActivity() {
             homeGridIndex = 0
         }
         homeNavTouched = true
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP && visibleVideos().isEmpty()) {
+            focusChip(0); return true
+        }
         val cols = homeColumns()
         when (homeZone) {
             "rail" -> when (keyCode) {
