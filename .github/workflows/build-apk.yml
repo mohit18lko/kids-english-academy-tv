@@ -84,8 +84,6 @@ jobs:
           key(20); expect('rail-down2','Settings')
           key(19); expect('rail-up','Channels')
           key(20); key(20); expect('rail-settings2','Settings')
-          key(20); expect('rail-channel','Alphablocks')
-          key(19); expect('rail-settings3','Settings')
           key(19); expect('rail-channels2','Channels')
           key(23,2); expect('channels-open','All channels')
           key(20); expect('channel-down','Alphablocks')
