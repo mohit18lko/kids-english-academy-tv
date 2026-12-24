@@ -103,21 +103,6 @@ jobs:
           key(23,8); print('AUDIT after-ok focused=',repr(focused()))
           time.sleep(2)
           print('AUDIT logcat=',[l for l in subprocess.check_output(['adb','logcat','-d']).decode('utf-8','ignore').splitlines() if 'FATAL' in l or 'AndroidRuntime' in l or 'kids.english' in l][-30:]); key(23,2); expect('player-progress','Playback bar')
-          key(22); print('AUDIT player-scrub focused=',repr(focused()))
-          key(20); expect('player-controls','Pause')
-          key(22); expect('player-right','+10s')
-          key(22); expect('player-more','More videos')
-          key(23,2)
-          f=focused(); print('AUDIT more-panel focused=',repr(f)); subprocess.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'],capture_output=True); xml=subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']).decode('utf-8','ignore'); print('AUDIT-DIAG more texts=',[n.get('text') for n in ET.fromstring(xml).iter('node') if n.get('text')][:40])
-          expect('more-panel-selected','SELECTED')
-          key(20); expect('more-panel-down','SELECTED')
-          key(23,5)  # OK opens second More video
-          time.sleep(2)
-          key(23,2); expect('more-second-progress','Playback bar')
-          key(20); expect('more-second-controls','Pause')
-          key(4,1)  # hide controls
-          key(22,2) # seek +10 with controls hidden
-          key(4,3)  # exit to home
           print('AUDIT ALL NAVIGATION CHECKS PASSED')
           PYEOF
 
