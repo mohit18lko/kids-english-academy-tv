@@ -1812,6 +1812,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun showPlayer(video: Video) {
         showingPlayer = true
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+            ?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
         showingChannels = false
         showingSettings = false
         currentVideo = video
