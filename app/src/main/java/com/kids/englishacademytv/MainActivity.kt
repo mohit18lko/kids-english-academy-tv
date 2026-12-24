@@ -1806,8 +1806,7 @@ class MainActivity : AppCompatActivity() {
             // Landscape playback is always fullscreen, with no Up next section.
             window.decorView.systemUiVisibility =
                 View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_IMMERSIVE
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
             val webView = WebView(this).apply {
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
