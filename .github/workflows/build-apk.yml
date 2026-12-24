@@ -96,11 +96,11 @@ jobs:
           key(20); expect('settings-reset','Reset to default channels')
           key(20); expect('settings-done','Done')
           key(19); expect('settings-up','Reset to default channels')
-          key(4,2)  # back home
-          key(22,2) # right into grid/search area
-          key(20,1) # down to grid if on search
+          key(4,2); print('AUDIT after-back focused=',repr(focused()))
+          key(22,2); print('AUDIT after-right focused=',repr(focused()))
+          key(20,1); print('AUDIT after-down focused=',repr(focused()))
           # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
-          key(23,8)  # OK on focused video card
+          key(23,8); print('AUDIT after-ok focused=',repr(focused()))
           key(23,2)  # dismiss fullscreen Got it dialog if present
           key(20,2); expect('player-progress','Playback bar')
           key(22); print('AUDIT player-scrub focused=',repr(focused()))
