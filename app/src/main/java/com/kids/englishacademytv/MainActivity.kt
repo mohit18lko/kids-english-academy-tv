@@ -412,6 +412,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            currentFocus?.contentDescription = "Key ${event.keyCode} player=$showingPlayer settings=$showingSettings channels=$showingChannels"
+        }
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK &&
             (showingSettings || showingChannels || showingPlayer)) {
             onBackPressed()
