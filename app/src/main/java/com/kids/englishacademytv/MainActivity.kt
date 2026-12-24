@@ -1029,7 +1029,6 @@ class MainActivity : AppCompatActivity() {
             v.background = rounded(if (hasFocus) focused else normal, radius, if (hasFocus) "#FFFFFF" else null)
             v.scaleX = if (hasFocus) 1.04f else 1f
             v.scaleY = if (hasFocus) 1.04f else 1f
-            if (hasFocus) v.bringToFront()
         }
     }
 
