@@ -102,7 +102,7 @@ jobs:
           # Open first video by tapping centre-right of grid (focus-independent), then remote-audit player
           key(23,8); print('AUDIT after-ok focused=',repr(focused()))
           time.sleep(2)
-          key(20,2); expect('player-progress','Playback bar')
+          expect('player-progress','Playback bar')
           key(22); print('AUDIT player-scrub focused=',repr(focused()))
           key(20); expect('player-controls','Pause')
           key(22); expect('player-right','+10s')
@@ -113,7 +113,7 @@ jobs:
           key(20); expect('more-panel-down','SELECTED')
           key(23,5)  # OK opens second More video
           time.sleep(2)
-          key(20,2); expect('more-second-progress','Playback bar')
+          expect('more-second-progress','Playback bar')
           key(20); expect('more-second-controls','Pause')
           key(4,1)  # hide controls
           key(22,2) # seek +10 with controls hidden
