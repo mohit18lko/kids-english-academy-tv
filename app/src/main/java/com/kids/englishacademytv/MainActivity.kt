@@ -558,6 +558,7 @@ class MainActivity : AppCompatActivity() {
         playerControlIndex = 2
         playerProgressFocus = true
         playerControls?.visibility = View.VISIBLE
+        playerRoot?.contentDescription = "Player controls open"
         refreshPlayerSelection()
         updatePlayerProgress()
         playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
