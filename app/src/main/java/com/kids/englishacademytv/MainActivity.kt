@@ -607,10 +607,7 @@ class MainActivity : AppCompatActivity() {
         fun onEnded() {
             runOnUiThread {
                 if (showingPlayer) {
-                    playerWebView?.destroy()
-                    playerWebView = null
-                    showingPlayer = false
-                    showHome()
+                    showPlayerControls()
                 }
             }
         }
