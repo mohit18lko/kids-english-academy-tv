@@ -1,7 +1,11 @@
 package com.kids.englishacademytv
 
 import android.app.UiModeManager
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -93,6 +97,22 @@ class MainActivity : AppCompatActivity() {
     private var videoAdapter: VideoAdapter? = null
     private var loadMoreButton: Button? = null
     private var homeRailButtons: List<Button> = emptyList()
+    private var homeChipButtons: List<Button> = emptyList()
+    private var homeZone = "grid" // grid | rail | chips | search | more
+    private var homeGridIndex = 0
+    private var homeRailIndex = 1
+    private var homeChipIndex = 0
+    private var channelRowViews: List<View> = emptyList()
+    private var channelRowIndex = 0
+    private var settingsControlViews: List<View> = emptyList()
+    private var settingsControlIndex = 1
+    private var playerProgressFocus = true
+    private var playerProgressBar: View? = null
+    private var playerProgressFill: View? = null
+    private var playerProgressKnob: View? = null
+    private var playerTimeLabel: TextView? = null
+    private var playerCurrentSeconds = 0
+    private var playerDurationSeconds = 0
     private var homeSearchField: EditText? = null
     private var selectedChannel = -1 // -1 = All
     private var query = ""
@@ -169,6 +189,48 @@ class MainActivity : AppCompatActivity() {
             .putInt("defaultsVersion", 2).apply()
     }
 
+    private fun startVoiceSearch() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41)
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Search selected channels")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, 42)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Voice search is not available on this TV. Type to search selected channels.", Toast.LENGTH_LONG).show()
+            homeZone = "search"
+            homeSearchField?.requestFocusFromTouch()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 41 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            startVoiceSearch()
+        } else if (requestCode == 41) {
+            Toast.makeText(this, "Microphone permission is needed for voice search.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 42 && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                homeSearchField?.setText(spoken)
+                searchVideos(spoken)
+            }
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val video = currentVideo
@@ -215,7 +277,136 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    private fun focusView(view: View?) {
+        if (view == null) return
+        view.post { view.requestFocusFromTouch() }
+    }
+
+    private fun focusGrid(index: Int) {
+        val count = videoAdapter?.itemCount ?: 0
+        if (count == 0) return
+        homeGridIndex = index.coerceIn(0, count - 1)
+        homeZone = "grid"
+        val recycler = homeRecycler ?: return
+        recycler.scrollToPosition(homeGridIndex)
+        recycler.postDelayed({
+            recycler.findViewHolderForAdapterPosition(homeGridIndex)?.itemView?.requestFocusFromTouch()
+        }, 120)
+        if (homeGridIndex >= count - 8) loadMoreVideos()
+    }
+
+    private fun focusRail(index: Int) {
+        if (homeRailButtons.isEmpty()) return
+        homeRailIndex = index.coerceIn(0, homeRailButtons.lastIndex)
+        homeZone = "rail"
+        focusView(homeRailButtons[homeRailIndex])
+    }
+
+    private fun focusChip(index: Int) {
+        if (homeChipButtons.isEmpty()) return
+        homeChipIndex = index.coerceIn(0, homeChipButtons.lastIndex)
+        homeZone = "chips"
+        focusView(homeChipButtons[homeChipIndex])
+    }
+
+    private fun homeColumns(): Int = when {
+        isPortrait() -> 1
+        isTelevision() -> 4
+        else -> 2
+    }
+
+    private fun handleHomeKey(keyCode: Int): Boolean {
+        val cols = homeColumns()
+        when (homeZone) {
+            "rail" -> when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> { focusRail(homeRailIndex - 1); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { focusRail(homeRailIndex + 1); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { focusGrid(homeGridIndex); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> return true
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    homeRailButtons.getOrNull(homeRailIndex)?.performClick(); return true
+                }
+            }
+            "chips" -> when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (homeChipIndex == 0) focusRail(1) else focusChip(homeChipIndex - 1); return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { focusChip(homeChipIndex + 1); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { focusGrid(0); return true }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    homeZone = "search"; focusView(homeSearchField); return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    homeChipButtons.getOrNull(homeChipIndex)?.performClick(); return true
+                }
+            }
+            "more" -> when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> { focusGrid(homeGridIndex); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    loadMoreButton?.performClick(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { focusRail(1); return true }
+            }
+            "search" -> when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_DOWN -> { focusChip(selectedChannel + 1); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { focusRail(0); return true }
+            }
+            else -> when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (homeGridIndex % cols == 0) focusRail(1) else focusGrid(homeGridIndex - 1); return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { focusGrid(homeGridIndex + 1); return true }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (homeGridIndex < cols) focusChip(selectedChannel + 1)
+                    else focusGrid(homeGridIndex - cols); return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    val count = videoAdapter?.itemCount ?: 0
+                    if (homeGridIndex + cols < count) focusGrid(homeGridIndex + cols)
+                    else if (loadMoreButton?.visibility == View.VISIBLE) {
+                        homeZone = "more"; focusView(loadMoreButton)
+                    } else loadMoreVideos()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    val item = visibleVideos().getOrNull(homeGridIndex)
+                    if (item != null) showPlayer(item); return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun handleListKey(keyCode: Int, views: List<View>, index: Int, setIndex: (Int) -> Unit): Boolean {
+        if (views.isEmpty()) return false
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                val next = (index - 1).coerceIn(0, views.lastIndex); setIndex(next); focusView(views[next]); return true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                val next = (index + 1).coerceIn(0, views.lastIndex); setIndex(next); focusView(views[next]); return true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> return true
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                views.getOrNull(index)?.performClick(); return true
+            }
+        }
+        return false
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode != KeyEvent.KEYCODE_BACK) {
+            if (showingChannels) {
+                if (handleListKey(event.keyCode, channelRowViews, channelRowIndex) { channelRowIndex = it }) return true
+            } else if (showingSettings) {
+                // Let typing work in the Add-channel field.
+                if (currentFocus !is EditText &&
+                    handleListKey(event.keyCode, settingsControlViews, settingsControlIndex) { settingsControlIndex = it }) return true
+            } else if (!showingPlayer && !isPortrait()) {
+                if (handleHomeKey(event.keyCode)) return true
+            }
+        }
         if (showingPlayer && event.action == KeyEvent.ACTION_DOWN) {
             val moreOpen = playerMorePanel?.visibility == View.VISIBLE
             val controlsOpen = playerControls?.visibility == View.VISIBLE
@@ -228,7 +419,33 @@ class MainActivity : AppCompatActivity() {
                 playerMoreButtons.getOrNull(playerMoreIndex)?.post { playerMoreButtons.getOrNull(playerMoreIndex)?.requestFocusFromTouch() }
                 return true
             }
-            if (!moreOpen && controlsOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            if (!moreOpen && controlsOpen && playerProgressFocus &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                val delta = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 10 else -10
+                val duration = if (playerDurationSeconds > 0) playerDurationSeconds else currentVideo?.durationSeconds ?: 0
+                playerCurrentSeconds = (playerCurrentSeconds + delta).coerceIn(0, maxOf(duration, 0))
+                playerWebView?.evaluateJavascript("nativeSeekTo($playerCurrentSeconds)", null)
+                updatePlayerProgress()
+                showPlayerFeedback("${durationLabel(playerCurrentSeconds)} / ${durationLabel(duration)}")
+                return true
+            }
+            if (!moreOpen && controlsOpen && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && playerProgressFocus) {
+                playerProgressFocus = false
+                playerControlIndex = 2
+                refreshPlayerSelection(); updatePlayerProgress()
+                playerControlButtons.getOrNull(2)?.post {
+                    playerControlButtons.getOrNull(2)?.requestFocusFromTouch()
+                }
+                return true
+            }
+            if (!moreOpen && controlsOpen && event.keyCode == KeyEvent.KEYCODE_DPAD_UP && !playerProgressFocus) {
+                playerProgressFocus = true
+                refreshPlayerSelection(); updatePlayerProgress()
+                playerProgressBar?.post { playerProgressBar?.requestFocusFromTouch() }
+                return true
+            }
+            if (!moreOpen && controlsOpen && !playerProgressFocus &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
                 val idx = playerControlIndex
                 val next = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) idx + 1 else idx - 1
                 playerControlIndex = next.coerceIn(0, playerControlButtons.lastIndex)
@@ -241,7 +458,13 @@ class MainActivity : AppCompatActivity() {
                 playerMoreButtons.getOrNull(playerMoreIndex)?.performClick(); return true
             }
             if (!moreOpen && controlsOpen && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER)) {
-                playerControlButtons.getOrNull(playerControlIndex)?.performClick(); return true
+                if (playerProgressFocus) {
+                    togglePlayer()
+                    playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
+                } else {
+                    playerControlButtons.getOrNull(playerControlIndex)?.performClick()
+                }
+                return true
             }
             if (!moreOpen && !controlsOpen) {
                 when (event.keyCode) {
@@ -276,25 +499,49 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshPlayerSelection() {
         playerControlButtons.forEachIndexed { i, b ->
-            b.isSelected = playerControls?.visibility == View.VISIBLE && i == playerControlIndex
+            b.isSelected = playerControls?.visibility == View.VISIBLE && !playerProgressFocus && i == playerControlIndex
             b.background = rounded(if (b.isSelected) "#FF0000" else "#272727", 28)
             b.scaleX = if (b.isSelected) 1.08f else 1f; b.scaleY = b.scaleX
         }
         playerMoreButtons.forEachIndexed { i, b ->
             b.isSelected = playerMorePanel?.visibility == View.VISIBLE && i == playerMoreIndex
-            b.background = rounded(if (b.isSelected) "#FF0000" else "#1A1A1A", 10)
+            b.background = rounded(if (b.isSelected) "#3D3D3D" else "#0F0F0F", 12, if (b.isSelected) "#FFFFFF" else null)
+            b.scaleX = if (b.isSelected) 1.03f else 1f; b.scaleY = b.scaleX
             b.contentDescription = (if (b.isSelected) "SELECTED " else "") + (b.tag as? String ?: "")
         }
     }
+    private fun updatePlayerProgress() {
+        val duration = if (playerDurationSeconds > 0) playerDurationSeconds else currentVideo?.durationSeconds ?: 0
+        val fraction = if (duration > 0) {
+            (playerCurrentSeconds.toFloat() / duration).coerceIn(0f, 1f)
+        } else 0f
+        playerProgressBar?.post {
+            val width = playerProgressBar?.width ?: 0
+            playerProgressFill?.layoutParams = FrameLayout.LayoutParams(
+                (width * fraction).toInt().coerceAtLeast(dp(4)), dp(4), Gravity.CENTER_VERTICAL
+            )
+            playerProgressKnob?.layoutParams = FrameLayout.LayoutParams(
+                dp(16), dp(16), Gravity.CENTER_VERTICAL
+            ).apply { leftMargin = ((width - dp(16)) * fraction).toInt().coerceAtLeast(0) }
+        }
+        playerTimeLabel?.text = "${durationLabel(playerCurrentSeconds)} / ${durationLabel(duration)}"
+        playerProgressBar?.background = rounded(
+            "#00000000", 8, if (playerProgressFocus && playerControls?.visibility == View.VISIBLE) "#FFFFFF" else null
+        )
+        playerProgressBar?.contentDescription =
+            "Playback bar ${durationLabel(playerCurrentSeconds)} of ${durationLabel(duration)}"
+        playerProgressBar?.isSelected = playerProgressFocus && playerControls?.visibility == View.VISIBLE
+    }
+
     private fun showPlayerControls() {
         playerControlIndex = 2
+        playerProgressFocus = true
         playerControls?.visibility = View.VISIBLE
         refreshPlayerSelection()
+        updatePlayerProgress()
         playerPlayButton?.text = if (playerPlaying) "⏸ Pause" else "▶ Play"
         playerWebView?.clearFocus()
-        playerControls?.postDelayed({
-            playerControlButtons.getOrNull(2)?.requestFocusFromTouch()
-        }, 200)
+        playerControls?.postDelayed({ playerProgressBar?.requestFocusFromTouch() }, 200)
     }
 
     private fun hidePlayerControls() {
@@ -337,6 +584,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun onTime(current: Double, duration: Double) {
+            runOnUiThread {
+                playerCurrentSeconds = current.toInt()
+                playerDurationSeconds = duration.toInt()
+                updatePlayerProgress()
+            }
+        }
+
+        @JavascriptInterface
         fun onState(state: Int) {
             runOnUiThread { playerPlaying = state == 1 }
         }
@@ -356,7 +612,7 @@ class MainActivity : AppCompatActivity() {
             playerVars:{autoplay:1,controls:0,disablekb:1,rel:0,fs:0,playsinline:1,
               iv_load_policy:3,cc_load_policy:0,modestbranding:1},
             events:{
-              onReady:function(e){e.target.playVideo();},
+              onReady:function(e){e.target.playVideo();setInterval(function(){if(window.AndroidPlayer&&player.getDuration){AndroidPlayer.onTime(player.getCurrentTime()||0,player.getDuration()||0);}},500);},
               onStateChange:function(e){
                 if(window.AndroidPlayer){AndroidPlayer.onState(e.data);}
                 if(e.data===YT.PlayerState.ENDED && window.AndroidPlayer){AndroidPlayer.onEnded();}
@@ -369,6 +625,7 @@ class MainActivity : AppCompatActivity() {
           else{player.playVideo();}}
         function nativePlay(){if(player)player.playVideo();}
         function nativePause(){if(player)player.pauseVideo();}
+        function nativeSeekTo(sec){if(!player)return;player.seekTo(sec,true);player.playVideo();}
         function nativeSeek(sec){if(!player)return;
           var t=Math.max(0,player.getCurrentTime()+sec);
           player.seekTo(t,true);player.playVideo();}
@@ -883,18 +1140,19 @@ class MainActivity : AppCompatActivity() {
             rail.addView(label("Subscriptions", 15f, "#AAAAAA", true).apply {
                 setPadding(dp(18), dp(22), 0, dp(8))
             })
-            channels.take(7).forEach { channel ->
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(14), dp(5), dp(8), dp(5))
+            channels.forEachIndexed { index, channel ->
+                val button = railButton(
+                    "${channel.name.firstOrNull() ?: '?'}   ${channel.name}",
+                    selectedChannel == index, channel.name
+                ) {
+                    selectedChannel = index
+                    showHome()
                 }
-                row.addView(avatar(channel.name, 34))
-                row.addView(label("  " + channel.name, 15f, "#FFFFFF").apply {
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                })
-                rail.addView(row)
+                button.textSize = 15f
+                button.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
+                ).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) }
+                addRail(button)
             }
         }
         homeRailButtons = railButtons
@@ -975,6 +1233,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         homeSearchField = searchField
+        searchField.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) homeZone = "search" }
         searchRow.addView(searchField)
         searchRow.addView(Button(this).apply {
             text = "⌕"
@@ -993,7 +1252,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
             focusable(this, "#181818", "#3D3D3D", 26)
-            setOnClickListener { searchField.requestFocusFromTouch() }
+            setOnClickListener { startVoiceSearch() }
         })
         searchRow.addView(avatar("Kids English", 44).apply {
             (layoutParams as LinearLayout.LayoutParams).setMargins(dp(14), 0, dp(4), 0)
@@ -1031,6 +1290,7 @@ class MainActivity : AppCompatActivity() {
             button.nextFocusRightId = chips.getOrNull(index + 1)?.id ?: button.id
             button.nextFocusUpId = searchField.id
         }
+        homeChipButtons = chips
         main.addView(HorizontalScrollView(this).apply {
             isFocusable = false
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
@@ -1107,7 +1367,13 @@ class MainActivity : AppCompatActivity() {
         searchField.nextFocusDownId = recycler.id
         setContentView(root)
         if (!portrait) {
-            recycler.post { recycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
+            homeZone = "grid"
+            homeGridIndex = 0
+            homeRailIndex = 1
+            homeChipIndex = selectedChannel + 1
+            recycler.postDelayed({
+                recycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocusFromTouch()
+            }, 250)
         }
     }
 
@@ -1399,9 +1665,12 @@ class MainActivity : AppCompatActivity() {
             control.nextFocusLeftId = control.id
             control.nextFocusRightId = control.id
         }
+        settingsControlViews = settingsControls
+        settingsControlIndex = settingsControls.indexOfFirst {
+            (it as? Button)?.text == "Remove"
+        }.takeIf { it >= 0 } ?: settingsControls.lastIndex
         column.post {
-            (settingsControls.firstOrNull { (it as? Button)?.text == "Remove" }
-                ?: settingsControls.lastOrNull())?.requestFocus()
+            settingsControls.getOrNull(settingsControlIndex)?.requestFocusFromTouch()
         }
     }
 
@@ -1474,13 +1743,15 @@ class MainActivity : AppCompatActivity() {
             row.nextFocusLeftId = row.id
             row.nextFocusRightId = row.id
         }
+        channelRowViews = rows
+        channelRowIndex = 0
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0F0F0F"))
             isFocusable = false
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             addView(column)
         })
-        window.decorView.postDelayed({ rows.firstOrNull()?.requestFocus() }, 400)
+        window.decorView.postDelayed({ rows.firstOrNull()?.requestFocusFromTouch() }, 400)
     }
 
     private fun showPlayer(video: Video) {
@@ -1529,16 +1800,6 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             playerFeedback = feedback
-            val hint = label("◀ ▶  ±10s      ▲ ▼  Controls / More videos      OK  Play/Pause", 17f, "#FFFFFF").apply {
-                gravity = android.view.Gravity.CENTER
-                setBackgroundColor(Color.parseColor("#99000000"))
-                setPadding(dp(20), dp(10), dp(20), dp(10))
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
-                ).apply { bottomMargin = dp(24) }
-            }
             fun controlButton(text: String, action: () -> Unit) = Button(this).apply {
                 this.text = text
                 contentDescription = text
@@ -1643,27 +1904,39 @@ class MainActivity : AppCompatActivity() {
                 addView(label("   ✓ Selected channel", 14f, "#AAAAAA"))
             }
             controls.addView(channelRow)
+            val progressFill = View(this).apply {
+                setBackgroundColor(Color.parseColor("#FF0000"))
+                layoutParams = FrameLayout.LayoutParams(dp(4), dp(4), Gravity.CENTER_VERTICAL)
+            }
+            val progressKnob = View(this).apply {
+                background = rounded("#FF0000", 8)
+                layoutParams = FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER_VERTICAL)
+            }
             val progress = FrameLayout(this).apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                contentDescription = "Playback bar"
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(14)
-                ).apply { setMargins(0, 0, 0, dp(14)) }
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(28)
+                ).apply { setMargins(0, 0, 0, dp(6)) }
                 addView(View(this@MainActivity).apply {
                     setBackgroundColor(Color.parseColor("#666666"))
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(4), Gravity.CENTER_VERTICAL
                     )
                 })
-                addView(View(this@MainActivity).apply {
-                    setBackgroundColor(Color.parseColor("#FF0000"))
-                    layoutParams = FrameLayout.LayoutParams(dp(180), dp(4), Gravity.CENTER_VERTICAL)
-                })
-                addView(View(this@MainActivity).apply {
-                    background = rounded("#FF0000", 7)
-                    layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER_VERTICAL)
-                        .apply { leftMargin = dp(173) }
-                })
+                addView(progressFill)
+                addView(progressKnob)
             }
+            playerProgressBar = progress
+            playerProgressFill = progressFill
+            playerProgressKnob = progressKnob
+            playerCurrentSeconds = 0
+            playerDurationSeconds = video.durationSeconds
             controls.addView(progress)
+            val timeLabel = label("0:00 / ${durationLabel(video.durationSeconds)}", 15f, "#FFFFFF")
+            playerTimeLabel = timeLabel
+            controls.addView(timeLabel)
             val controlsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -1689,7 +1962,11 @@ class MainActivity : AppCompatActivity() {
                     morePanel.visibility = View.VISIBLE
                     playerMoreIndex = 0
                     refreshPlayerSelection()
-                    morePanel.postDelayed({ moreButtons.firstOrNull()?.requestFocusFromTouch() }, 300)
+                    refreshPlayerSelection()
+                    morePanel.postDelayed({
+                        moreButtons.firstOrNull()?.requestFocusFromTouch()
+                        morePanel.smoothScrollTo(0, 0)
+                    }, 300)
                 }
             )
             controlButtons.forEach { it.id = View.generateViewId(); controlsRow.addView(it) }
@@ -1712,7 +1989,6 @@ class MainActivity : AppCompatActivity() {
                 webView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 addView(webView)
                 addView(feedback)
-                addView(hint)
                 addView(controls)
                 addView(morePanel)
             }
