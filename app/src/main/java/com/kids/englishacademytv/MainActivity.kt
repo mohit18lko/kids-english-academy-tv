@@ -416,7 +416,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && playerRoot != null &&
-            (currentFocus == playerRoot || currentFocus == playerWebView)) {
+            !showingSettings && !showingChannels) {
             showingPlayer = true
         }
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK &&
@@ -1129,6 +1129,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHome() {
         showingPlayer = false
+        playerRoot = null
         showingChannels = false
         showingSettings = false
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
