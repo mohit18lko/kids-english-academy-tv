@@ -133,7 +133,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            adb install -r app/build/outputs/apk/release/app-release.apk
+            adb uninstall com.kids.englishacademytv || true
+            adb install app/build/outputs/apk/release/app-release.apk
             adb shell am start -n com.kids.englishacademytv/com.kids.englishacademytv.MainActivity
             sleep 25
             adb exec-out screencap -p > /tmp/screen.png
