@@ -713,6 +713,21 @@ class MainActivity : AppCompatActivity() {
                 val t = v.title.lowercase()
                 when { "phonic" in t || "sound" in t -> 0; "letter" in t || "alphabet" in t -> 1; "number" in t || "count" in t -> 2; "story" in t || "read" in t -> 3; else -> 4 }
             }
+            "reversechannel" -> out.sortedWith(compareByDescending<Video> { v -> channels.indexOfFirst { it.id == v.channelId } }.thenByDescending { it.publishedAt })
+            "phonics" -> out.sortedWith(compareBy<Video> { if ("phonic" in it.title.lowercase() || "sound" in it.title.lowercase()) 0 else 1 }.thenByDescending { it.publishedAt })
+            "stories" -> out.sortedWith(compareBy<Video> { if ("story" in it.title.lowercase() || "read" in it.title.lowercase()) 0 else 1 }.thenByDescending { it.publishedAt })
+            "songs" -> out.sortedWith(compareBy<Video> { if ("song" in it.title.lowercase() || "music" in it.title.lowercase() || "sing" in it.title.lowercase()) 0 else 1 }.thenByDescending { it.publishedAt })
+            "numbers" -> out.sortedWith(compareBy<Video> { if ("number" in it.title.lowercase() || "count" in it.title.lowercase()) 0 else 1 }.thenByDescending { it.publishedAt })
+            "balanced" -> {
+                val newest = out.sortedByDescending { it.publishedAt }; val oldest = out.sortedBy { it.publishedAt }
+                val result = mutableListOf<Video>(); var i = 0
+                while (result.size < out.size) { if (i < newest.size && newest[i] !in result) result += newest[i]; if (i < oldest.size && oldest[i] !in result) result += oldest[i]; i++ }
+                result
+            }
+            "shortburst" -> out.sortedWith(compareBy<Video> { if (it.durationSeconds in 1..600) 0 else 1 }.thenBy { it.durationSeconds })
+            "storytime" -> out.sortedWith(compareBy<Video> { if (it.durationSeconds >= 900) 0 else 1 }.thenByDescending { it.durationSeconds })
+            "shuffle15" -> out.shuffled(java.util.Random(System.currentTimeMillis() / 900000))
+            "shuffle60" -> out.shuffled(java.util.Random(System.currentTimeMillis() / 3600000))
             "shuffle" -> out.shuffled(java.util.Random(java.time.LocalDate.now().toEpochDay()))
             else -> out.sortedByDescending { it.publishedAt }
         }
