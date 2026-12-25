@@ -146,8 +146,8 @@ jobs:
       - name: Publish direct APK download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v7.0
-          name: Kids English Academy TV v7.0
+          tag_name: v7.1
+          name: Kids English Academy TV v7.1
           body: Download kids-english-academy-tv.apk and install it on the Sony Bravia TV.
           files: kids-english-academy-tv.apk
 
