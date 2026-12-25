@@ -12,14 +12,14 @@
 <h2>Channels (top = highest priority)</h2><div id=list></div>
 <label>Add channel link / @handle / channel ID</label><input id=add style=width:100% placeholder="https://youtube.com/@officialalphablocks">
 <button onclick=addCh()>Add channel</button>
-<p><button onclick=saveCfg() style=width:100%;padding:16px>Save & sync to TV</button></p>
+<p id=msg2 style=color:#8f8></p><p><button onclick=saveCfg() style=width:100%;padding:16px>Save & sync to TV</button></p>
 <script>
 let cfg={version:1,sortMode:'newest',maxDurationMinutes:0,channels:[]},sha='';
 const api='https://api.github.com/repos/mohit18lko/kids-english-academy-tv/contents/parent-config.json';
 token.value=localStorage.getItem('ghToken')||'';
 function headers(){return{Authorization:'Bearer '+token.value,Accept:'application/vnd.github+json'}}
-function render(){list.innerHTML=cfg.channels.map((c,i)=>`<div class=row><span><b>${c.name||c.handle||c.id}</b><br><small>${c.handle||c.id}</small></span><button class=small onclick=move(${i},-1)>↑</button><button class=small onclick=move(${i},1)>↓</button><button class=small onclick=del(${i})>Remove</button></div>`).join('');sort.value=cfg.sortMode;maxd.value=cfg.maxDurationMinutes||0}
-function move(i,d){let j=i+d;if(j<0||j>=cfg.channels.length)return;[cfg.channels[i],cfg.channels[j]]=[cfg.channels[j],cfg.channels[i]];render()}
+function render(){list.innerHTML=cfg.channels.map((c,i)=>`<div class=row><span><b>${c.name||c.handle||c.id}</b><br><small>${c.handle||c.id}</small></span><button class=small onclick=moveChannel(${i},-1)>↑</button><button class=small onclick=moveChannel(${i},1)>↓</button><button class=small onclick=del(${i})>Remove</button></div>`).join('');sort.value=cfg.sortMode;maxd.value=cfg.maxDurationMinutes||0}
+function moveChannel(i,d){let j=i+d;if(j<0||j>=cfg.channels.length)return;[cfg.channels[i],cfg.channels[j]]=[cfg.channels[j],cfg.channels[i]];render()}
 function del(i){cfg.channels.splice(i,1);render()}
 function addCh(){let v=add.value.trim();if(!v)return;let handle='',id='',name=v;
  let m=v.match(/channel\/(UC[\w-]+)/); if(m)id=m[1];
@@ -29,10 +29,10 @@ function addCh(){let v=add.value.trim();if(!v)return;let handle='',id='',name=v;
 async function loadCfg(){localStorage.setItem('ghToken',token.value);msg.textContent='Loading…';
  let r=await fetch(api+'?t='+Date.now(),{headers:headers()});let j=await r.json();sha=j.sha;
  cfg=JSON.parse(atob(j.content.replace(/\n/g,'')));render();msg.textContent='Loaded ✓'}
-async function saveCfg(){localStorage.setItem('ghToken',token.value);cfg.sortMode=sort.value;cfg.maxDurationMinutes=+maxd.value;cfg.version=(cfg.version||0)+1;
+async function saveCfg(){msg2.textContent='Saving…';try{localStorage.setItem('ghToken',token.value);cfg.sortMode=sort.value;cfg.maxDurationMinutes=+maxd.value;cfg.version=(cfg.version||0)+1;
  if(!sha)await loadCfg();
  let body={message:'Parent control update',content:btoa(unescape(encodeURIComponent(JSON.stringify(cfg,null,2)))),sha};
  let r=await fetch(api,{method:'PUT',headers:headers(),body:JSON.stringify(body)});let j=await r.json();
- if(r.ok){sha=j.content.sha;msg.textContent='Saved ✓ TV syncs in ~15s'}else msg.textContent='Error: '+(j.message||r.status)}
+ if(r.ok){sha=j.content.sha;msg.textContent='Saved ✓ TV syncs in ~15s';msg2.textContent='Saved ✓ TV syncs in ~15s'}else {msg.textContent='Error: '+(j.message||r.status);msg2.textContent=msg.textContent}}catch(e){msg2.textContent='Error: '+e.message}}
 render();
 </script>
