@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "sortMode": "newest",
+  "maxDurationMinutes": 0,
+  "channels": [
+    {
+      "name": "Alphablocks",
+      "handle": "@officialalphablocks",
+      "id": ""
+    },
+    {
+      "name": "Letters and Sounds for Home and School",
+      "handle": "",
+      "id": "UCP_FbjYUP_UtldV2K_-niWw"
+    },
+    {
+      "name": "Nessy",
+      "handle": "@Nessy",
+      "id": ""
+    },
+    {
+      "name": "Ruth Miskin Training",
+      "handle": "@RuthMiskinTrainingEdu",
+      "id": "UCo7fbLgY2oA_cFCIg9GdxtQ"
+    },
+    {
+      "name": "Jack Hartmann",
+      "handle": "@JackHartmann",
+      "id": ""
+    },
+    {
+      "name": "Mr Thorne Does Phonics",
+      "handle": "breakthruchris",
+      "id": "UC7sW4j8p7k9D_qRRMUsGqyw"
+    },
+    {
+      "name": "Storyline Online",
+      "handle": "@StorylineOnline",
+      "id": ""
+    }
+  ]
+}
