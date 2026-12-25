@@ -116,6 +116,9 @@ class MainActivity : AppCompatActivity() {
     private var playerDurationSeconds = 0
     private var homeSearchField: EditText? = null
     private var selectedChannel = -1 // -1 = All
+    private var sortMode = "newest"
+    private var maxDurationMinutes = 0
+    private var parentConfigVersion = 0
     private var query = ""
     private var status = "Loading videos…"
     private var playerWebView: WebView? = null
@@ -147,6 +150,7 @@ class MainActivity : AppCompatActivity() {
         loadChannels()
         showHome()
         fetchVideos()
+        startParentSync()
     }
 
     private fun loadChannels() {
@@ -690,6 +694,61 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- YouTube Data API v3 ----------
 
+    private fun sortVideos(list: List<Video>): List<Video> {
+        var out = list.distinctBy { it.id }
+        if (maxDurationMinutes > 0) out = out.filter { it.durationSeconds <= maxDurationMinutes * 60 }
+        return when (sortMode) {
+            "oldest" -> out.sortedBy { it.publishedAt }
+            "az" -> out.sortedBy { it.title.lowercase() }
+            "shortest" -> out.sortedBy { it.durationSeconds }
+            "longest" -> out.sortedByDescending { it.durationSeconds }
+            "channel" -> out.sortedWith(compareBy<Video> { v -> channels.indexOfFirst { it.id == v.channelId }.let { if (it < 0) 999 else it } }.thenByDescending { it.publishedAt })
+            "roundrobin" -> {
+                val byChannel = out.groupBy { it.channelId }.values.map { it.sortedByDescending { v -> v.publishedAt } }
+                val result = mutableListOf<Video>(); var i = 0
+                while (result.size < out.size) { for (group in byChannel) if (i < group.size) result += group[i]; i++ }
+                result
+            }
+            "learning" -> out.sortedBy { v ->
+                val t = v.title.lowercase()
+                when { "phonic" in t || "sound" in t -> 0; "letter" in t || "alphabet" in t -> 1; "number" in t || "count" in t -> 2; "story" in t || "read" in t -> 3; else -> 4 }
+            }
+            "shuffle" -> out.shuffled(java.util.Random(java.time.LocalDate.now().toEpochDay()))
+            else -> out.sortedByDescending { it.publishedAt }
+        }
+    }
+
+    private fun startParentSync() {
+        thread {
+            while (true) {
+                try {
+                    val url = "https://api.github.com/repos/mohit18lko/kids-english-academy-tv/contents/parent-config.json?t=" + System.currentTimeMillis()
+                    val root = JSONObject(httpGet(url))
+                    val decoded = String(android.util.Base64.decode(root.optString("content"), android.util.Base64.DEFAULT))
+                    val cfg = JSONObject(decoded)
+                    val version = cfg.optInt("version", 0)
+                    if (version != parentConfigVersion) {
+                        parentConfigVersion = version
+                        sortMode = cfg.optString("sortMode", "newest")
+                        maxDurationMinutes = cfg.optInt("maxDurationMinutes", 0)
+                        val arr = cfg.optJSONArray("channels")
+                        if (arr != null) {
+                            val newChannels = mutableListOf<ChannelDef>()
+                            for (i in 0 until arr.length()) {
+                                val c = arr.optJSONObject(i) ?: continue
+                                newChannels += ChannelDef(c.optString("name"), c.optString("handle"), c.optString("id"))
+                            }
+                            if (newChannels.isNotEmpty()) {
+                                runOnUiThread { channels = newChannels; selectedChannel = -1; saveChannels(); fetchVideos() }
+                            }
+                        }
+                    }
+                } catch (e: Exception) { }
+                Thread.sleep(15000)
+            }
+        }
+    }
+
     private fun fetchVideos() {
         val apiKey = BuildConfig.YOUTUBE_API_KEY
         if (apiKey.isBlank()) {
@@ -713,9 +772,7 @@ class MainActivity : AppCompatActivity() {
                     candidates += fetchPlaylistVideos(channel, apiKey)
                 }
                 // Shorts are removed completely: only videos longer than 3 minutes remain.
-                val sorted = enrichAndFilter(candidates, apiKey)
-                    .distinctBy { it.id }
-                    .sortedByDescending { it.publishedAt }
+                val sorted = sortVideos(enrichAndFilter(candidates, apiKey))
                 runOnUiThread {
                     videos = sorted
                     status = if (sorted.isEmpty()) "No long videos found from the selected channels." else ""
