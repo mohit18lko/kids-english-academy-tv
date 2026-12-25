@@ -6,8 +6,13 @@
 <label>Sort videos</label><select id=sort style=width:100%>
 <option value=newest>Newest first</option><option value=oldest>Oldest first</option><option value=az>A–Z title</option>
 <option value=shortest>Shortest first</option><option value=longest>Longest first</option>
-<option value=channel>Channel priority, then newest</option><option value=roundrobin>Round-robin channels</option>
-<option value=learning>Learning order (phonics, letters, numbers, stories)</option><option value=shuffle>Daily shuffle</option></select>
+<option value=channel>Channel priority, then newest</option><option value=reversechannel>Reverse channel priority</option>
+<option value=roundrobin>Round-robin channels</option><option value=learning>Learning order</option>
+<option value=phonics>Phonics & sounds first</option><option value=stories>Stories & reading first</option>
+<option value=songs>Songs & music first</option><option value=numbers>Numbers & counting first</option>
+<option value=balanced>Balanced mix (new + classic)</option><option value=shortburst>Short learning bursts</option>
+<option value=storytime>Long story time</option><option value=shuffle15>Shuffle every 15 minutes</option>
+<option value=shuffle60>Shuffle every hour</option><option value=shuffle>Daily shuffle</option></select><p id=sortHelp style=color:#aaa></p>
 <label>Maximum duration minutes (0 = no limit)</label><input id=maxd type=number min=0 value=0 style=width:100%>
 <h2>Channels (top = highest priority)</h2><div id=list></div>
 <label>Add channel link / @handle / channel ID</label><input id=add style=width:100% placeholder="https://youtube.com/@officialalphablocks">
@@ -18,7 +23,7 @@ let cfg={version:1,sortMode:'newest',maxDurationMinutes:0,channels:[]},sha='';
 const api='https://api.github.com/repos/mohit18lko/kids-english-academy-tv/contents/parent-config.json';
 token.value=localStorage.getItem('ghToken')||'';
 function headers(){return{Authorization:'Bearer '+token.value,Accept:'application/vnd.github+json'}}
-function render(){list.innerHTML=cfg.channels.map((c,i)=>`<div class=row><span><b>${c.name||c.handle||c.id}</b><br><small>${c.handle||c.id}</small></span><button class=small onclick=moveChannel(${i},-1)>↑</button><button class=small onclick=moveChannel(${i},1)>↓</button><button class=small onclick=del(${i})>Remove</button></div>`).join('');sort.value=cfg.sortMode;maxd.value=cfg.maxDurationMinutes||0}
+function render(){list.innerHTML=cfg.channels.map((c,i)=>`<div class=row><span><b>${c.name||c.handle||c.id}</b><br><small>${c.handle||c.id}</small></span><button class=small onclick=moveChannel(${i},-1)>↑</button><button class=small onclick=moveChannel(${i},1)>↓</button><button class=small onclick=del(${i})>Remove</button></div>`).join('');sort.value=cfg.sortMode;maxd.value=cfg.maxDurationMinutes||0;if(window.showHelp)showHelp()}
 function moveChannel(i,d){let j=i+d;if(j<0||j>=cfg.channels.length)return;[cfg.channels[i],cfg.channels[j]]=[cfg.channels[j],cfg.channels[i]];render()}
 function del(i){cfg.channels.splice(i,1);render()}
 function addCh(){let v=add.value.trim();if(!v)return;let handle='',id='',name=v;
@@ -34,5 +39,8 @@ async function saveCfg(){msg2.textContent='Saving…';try{localStorage.setItem('
  let body={message:'Parent control update',content:btoa(unescape(encodeURIComponent(JSON.stringify(cfg,null,2)))),sha};
  let r=await fetch(api,{method:'PUT',headers:headers(),body:JSON.stringify(body)});let j=await r.json();
  if(r.ok){sha=j.content.sha;msg.textContent='Saved ✓ TV syncs in ~15s';msg2.textContent='Saved ✓ TV syncs in ~15s'}else {msg.textContent='Error: '+(j.message||r.status);msg2.textContent=msg.textContent}}catch(e){msg2.textContent='Error: '+e.message}}
-render();
+const help={newest:'Latest uploads from selected channels first.',oldest:'Oldest uploads first, like starting from beginning.',az:'Titles in alphabetical order, easy to find.',shortest:'Quick videos first for short attention.',longest:'Long videos first for longer watching.',channel:'Your top channel first, newest within channel.',reversechannel:'Bottom channel first, then upward.',roundrobin:'One video from each channel in rotation, fair mix.',learning:'Phonics, then letters, numbers, then stories.',phonics:'Sound/phonics videos first, then others newest.',stories:'Story/read-aloud videos first, then others newest.',songs:'Song/music videos first, then others newest.',numbers:'Counting/number videos first, then others newest.',balanced:'Alternates newest and oldest for variety.',shortburst:'Videos under 10 minutes first, shortest first.',storytime:'Videos over 15 minutes first, longest first.',shuffle15:'Random order changes every 15 minutes, fresh videos often.',shuffle60:'Random order changes every hour.',shuffle:'Random order changes once daily.'};
+function showHelp(){sortHelp.textContent=help[sort.value]||''}
+sort.onchange=showHelp;showHelp();
+render();showHelp();
 </script>
