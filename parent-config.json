@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "sortMode": "newest",
   "maxDurationMinutes": 0,
   "channels": [
@@ -27,11 +27,6 @@
       "name": "Jack Hartmann",
       "handle": "@JackHartmann",
       "id": ""
-    },
-    {
-      "name": "Mr Thorne Does Phonics",
-      "handle": "breakthruchris",
-      "id": "UC7sW4j8p7k9D_qRRMUsGqyw"
     },
     {
       "name": "Storyline Online",
