@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "sortMode": "newest",
   "maxDurationMinutes": 0,
   "channels": [
@@ -12,11 +12,6 @@
       "name": "Letters and Sounds for Home and School",
       "handle": "",
       "id": "UCP_FbjYUP_UtldV2K_-niWw"
-    },
-    {
-      "name": "Nessy",
-      "handle": "@Nessy",
-      "id": ""
     },
     {
       "name": "Ruth Miskin Training",
