@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "sortMode": "shuffle",
+  "version": 5,
+  "sortMode": "shuffle15",
   "maxDurationMinutes": 0,
   "channels": [
     {
@@ -9,23 +9,33 @@
       "id": ""
     },
     {
-      "name": "Letters and Sounds for Home and School",
-      "handle": "",
-      "id": "UCP_FbjYUP_UtldV2K_-niWw"
-    },
-    {
-      "name": "Ruth Miskin Training",
-      "handle": "@RuthMiskinTrainingEdu",
-      "id": "UCo7fbLgY2oA_cFCIg9GdxtQ"
-    },
-    {
-      "name": "Jack Hartmann",
-      "handle": "@JackHartmann",
+      "name": "@Numberblocks",
+      "handle": "@Numberblocks",
       "id": ""
     },
     {
-      "name": "Storyline Online",
-      "handle": "@StorylineOnline",
+      "name": "@artforkidshub",
+      "handle": "@artforkidshub",
+      "id": ""
+    },
+    {
+      "name": "@CosmicKidsYoga",
+      "handle": "@CosmicKidsYoga",
+      "id": ""
+    },
+    {
+      "name": "@ShemarooKrishna",
+      "handle": "@ShemarooKrishna",
+      "id": ""
+    },
+    {
+      "name": "@kidshut",
+      "handle": "@kidshut",
+      "id": ""
+    },
+    {
+      "name": "@yogaguppy",
+      "handle": "@yogaguppy",
       "id": ""
     }
   ]
